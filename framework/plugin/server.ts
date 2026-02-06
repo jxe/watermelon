@@ -185,8 +185,8 @@ export function createServer(opts: ServerOptions): ServerResult {
       return c.json({ error: 'Not found' }, 404)
     }
 
-    // frameOnly routes can only render inside a Frame, not as standalone pages
-    if (match.route.frameOnly) {
+    // belongsInFrame routes can only render inside a Frame, not as standalone pages
+    if (match.route.belongsInFrame) {
       return c.text('Not found', 404)
     }
 

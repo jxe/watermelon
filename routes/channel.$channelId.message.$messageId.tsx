@@ -1,4 +1,3 @@
-import { Frame } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 
 export default function MessageDetail({ channel, message }: RouteProps['/channel/:channelId/message/:messageId']) {
@@ -28,12 +27,19 @@ export default function MessageDetail({ channel, message }: RouteProps['/channel
         </div>
       </div>
 
-      {/* Author profile embedded as a Frame */}
+      {/* Author info */}
       <div className="border-t border-gray-300 p-5 bg-gray-50">
         <h3 className="mt-0 mb-3 text-xs text-gray-500 uppercase">
           About the author
         </h3>
-        <Frame src={`/user/${message?.authorId ?? ''}`} fallback={<p>Loading profile...</p>} />
+        <div className="flex gap-3 items-center">
+          <div className="w-10 h-10 rounded bg-gray-200 flex items-center justify-center font-bold shrink-0">
+            {authorAvatar ? authorAvatar.charAt(0).toUpperCase() : authorName.charAt(0)}
+          </div>
+          <div>
+            <strong>{authorName}</strong>
+          </div>
+        </div>
       </div>
     </div>
   )

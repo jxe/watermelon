@@ -71,8 +71,11 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     clauseMeta,
   }
 
-  // Minimal route table for client-side matching (patterns only)
-  const clientRoutes = routes.map(r => ({ pattern: r.pattern }))
+  // Minimal route table for client-side matching (patterns + belongsInFrame constraint)
+  const clientRoutes = routes.map(r => ({
+    pattern: r.pattern,
+    ...(r.belongsInFrame ? { belongsInFrame: r.belongsInFrame } : {}),
+  }))
 
   // Build the React element tree
   const element = React.createElement(

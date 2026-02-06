@@ -65,7 +65,7 @@ Every route is accessible multiple ways:
 - [Mutations](./mutations.md) --- isomorphic mutations, the `mutate()` function, type safety, and live update integration
 - [Optimistic Updates](./optimistic-updates.md) --- automatic optimistic mutations, client-side tuple store, reconciliation, and rollback
 - [Live Updates](./live-updates.md) --- change notification, caching, diffing, WebSocket broadcast, and client hydration
-- [Frames](./frames.md) --- named frames, query param navigation, `frameOnly` routes, composable route embedding, streaming, and safety features
+- [Frames](./frames.md) --- named frames, query param navigation, `belongsInFrame` routes, composable route embedding, streaming, and safety features
 - [Streaming SSR](./ssr.md) --- how pages render, the Shell, Suspense boundaries, client hydration, and the rendering pipeline
 - [Schema Integration](./schema.md) --- Prisma schema parsing, type generation, primary keys, and the codegen pipeline
 
@@ -101,7 +101,7 @@ framework/
       Shell.tsx           - HTML document shell with hydration data injection
       pages.ts            - Route pattern to page component resolver
 
-routes.ts                 - Route definitions (with frameOnly support)
+routes.ts                 - Route definitions (with belongsInFrame support)
 schema.prisma             - Prisma schema (Workspace, Channel, User, Message, Membership)
 routes/                   - Page components for each route
 generated/

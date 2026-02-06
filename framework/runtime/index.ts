@@ -10,12 +10,12 @@ export function routes(map: Record<string, RouteEntry>): RouteDef[] {
     pattern,
     data: { raw: entry.data, parsed: parseView(entry.data) },
     page: entry.page,
-    frameOnly: entry.frameOnly,
+    belongsInFrame: entry.belongsInFrame,
   }))
 }
 
 // Re-export runtime types and utilities
-export { matchRoute } from './routes'
+export { matchRoute, isAllowedInFrame } from './routes'
 export type { RouteDef, DataDef, RouteEntry } from './routes'
 
 export { buildNestingTree, autoShape, serializeNestingTree, buildClauseMeta } from './autoShape'

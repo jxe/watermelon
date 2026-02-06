@@ -25,7 +25,7 @@ import { routes } from 'eggplant'
 
 export default routes({
   '/channel/:channelId': {
-    frameOnly: true,
+    belongsInFrame: 'main',
     page: 'channel.$channelId',
     data: `
       channel(id: $channelId, name, topic)
@@ -69,7 +69,7 @@ export default function Workspace({ workspace, channel, membership }) {
 }
 ```
 
-Links starting with `?` navigate frames without refetching page data. Routes can be marked `frameOnly: true` so they only render inside Frames, never as standalone pages. Frames can nest, have circular reference detection, and depth limits. They get live updates too.
+Links starting with `?` navigate frames without refetching page data. Routes can specify `belongsInFrame: 'frameName'` to restrict which named Frames they render in (and prevent standalone navigation). Frames can nest, have circular reference detection, and depth limits. They get live updates too.
 
 ### ⚡ Automatic Live Updates
 
@@ -239,6 +239,6 @@ Detailed documentation for each subsystem lives in [`framework/docs/`](./framewo
 - [Mutations](./framework/docs/mutations.md) — isomorphic mutations, `mutate()`, type safety
 - [Optimistic Updates](./framework/docs/optimistic-updates.md) — zero-config optimistic UI, reconciliation
 - [Live Updates](./framework/docs/live-updates.md) — pg_notify, caching, diffing, WebSocket broadcast
-- [Frames](./framework/docs/frames.md) — named frames, query param navigation, frameOnly routes, streaming
+- [Frames](./framework/docs/frames.md) — named frames, query param navigation, belongsInFrame routes, streaming
 - [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen

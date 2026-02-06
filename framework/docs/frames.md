@@ -83,9 +83,9 @@ navigateFrames('?main=/channel/ch-engineering')
 navigateFrames('?profile=', { replace: true })  // replace history entry
 ```
 
-## `frameOnly` Routes
+## `belongsInFrame` Routes
 
-Routes can be marked as `frameOnly` to indicate they should only render inside a Frame, never as standalone pages:
+Routes can specify which named Frame(s) they belong to using `belongsInFrame`. This serves two purposes: it prevents direct navigation (returning 404 for standalone requests), and it constrains which named Frames can render the route.
 
 ```typescript
 export default routes({
@@ -94,18 +94,27 @@ export default routes({
   },
 
   '/channel/:channelId': {
-    frameOnly: true,
+    belongsInFrame: 'main',          // only renders in the "main" Frame
     data: `...`,
   },
 
   '/user/:userId': {
-    frameOnly: true,
+    belongsInFrame: ['profile', 'author'],  // renders in "profile" or "author" Frames
+    data: `...`,
+  },
+
+  '/channel/:channelId/message/:messageId': {
+    belongsInFrame: 'detail',        // only renders in a "detail" Frame
     data: `...`,
   },
 })
 ```
 
-When a user navigates directly to a `frameOnly` route (e.g., `/channel/ch-1`), the server returns a 404. The route's JSON API endpoint (`/api/channel/ch-1`) still works --- Frames need it to fetch data on the client.
+### Enforcement
+
+- **Direct navigation** --- any route with `belongsInFrame` returns 404 for standalone requests (`GET /channel/ch-1`). The JSON API endpoint (`/api/channel/ch-1`) still works.
+- **Named Frames** --- when a named Frame (e.g., `<Frame name="main">`) resolves a route, the framework checks that the route's `belongsInFrame` includes that frame name. If not, the Frame renders nothing and logs a warning.
+- **Unnamed Frames** --- Frames with explicit `src` and no `name` (e.g., `<Frame src="/user/u1" />`) bypass the name check. This is intentional --- explicit `src` means the developer knows what they're embedding.
 
 This is useful for routes that only make sense in context, like a channel panel inside a workspace or a user profile modal.
 
@@ -247,7 +256,7 @@ export default routes({
     `,
   },
   '/channel/:channelId': {
-    frameOnly: true,
+    belongsInFrame: 'main',
     data: `
       channel(id: $channelId, name, topic)
       message(channelId: $channelId, id, body, authorId: ?authorId)
@@ -255,7 +264,7 @@ export default routes({
     `,
   },
   '/user/:userId': {
-    frameOnly: true,
+    belongsInFrame: ['profile', 'author'],
     data: `
       user(id: $userId, name, avatar, status)
       membership(userId: $userId, workspaceId: ?workspaceId)

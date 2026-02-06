@@ -8,7 +8,7 @@
 //   <Frame src="/user/123/posts" fallback={<p>Loading...</p>} />
 
 import React, { use, useContext, useState, useEffect, Suspense, useSyncExternalStore } from 'react'
-import { matchRoute } from '../routes'
+import { matchRoute, isAllowedInFrame } from '../routes'
 import { FrameContext, type FrameContextValue, MAX_FRAME_DEPTH } from './context'
 import { getRouterState, subscribeRouter } from './router'
 
@@ -44,7 +44,8 @@ const frameCache = new Map<string, Promise<React.ReactElement>>()
  */
 async function resolveFrame(
   src: string,
-  ctx: FrameContextValue
+  ctx: FrameContextValue,
+  frameName?: string | null
 ): Promise<React.ReactElement> {
   const match = matchRoute(src, ctx.routes)
   if (!match) {
@@ -52,6 +53,16 @@ async function resolveFrame(
       'data-frame-src': src,
       'data-frame-error': 'not-found',
     }, `Frame: no route matched "${src}"`)
+  }
+
+  // Check belongsInFrame constraint
+  if (!isAllowedInFrame(match.route, frameName)) {
+    const allowed = Array.isArray(match.route.belongsInFrame) ? match.route.belongsInFrame.join(', ') : match.route.belongsInFrame
+    console.warn(`Frame: route "${src}" belongs in frame [${allowed}], not "${frameName}"`)
+    return React.createElement('div', {
+      'data-frame-src': src,
+      'data-frame-error': 'not-allowed',
+    }, null)
   }
 
   // Dynamic imports — these are server-only modules that must not be bundled into the client
@@ -86,12 +97,13 @@ async function resolveFrame(
  * Inner component that uses `use()` to suspend on the frame resolution promise.
  * This triggers the Suspense boundary, allowing the outer content to stream.
  */
-function FrameInner({ src, ctx }: { src: string; ctx: FrameContextValue }) {
-  // Get or create the resolution promise (cached per src within this render)
-  let promise = frameCache.get(src)
+function FrameInner({ src, ctx, frameName }: { src: string; ctx: FrameContextValue; frameName?: string | null }) {
+  // Get or create the resolution promise (cached per src+frameName within this render)
+  const cacheKey = frameName ? `${src}@${frameName}` : src
+  let promise = frameCache.get(cacheKey)
   if (!promise) {
-    promise = resolveFrame(src, ctx)
-    frameCache.set(src, promise)
+    promise = resolveFrame(src, ctx, frameName)
+    frameCache.set(cacheKey, promise)
   }
 
   const content = use(promise)
@@ -117,9 +129,8 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
   const searchParams = new URLSearchParams(routerState.search)
   const resolvedSrc = src ?? (name ? searchParams.get(name) : null) ?? defaultSrc ?? null
 
-  if (!resolvedSrc) return null
-  // Use resolvedSrc as the effective src for everything below
-  src = resolvedSrc
+  // All hooks must be called unconditionally (Rules of Hooks).
+  // The early return for no src is below, after all hooks.
   const [state, setState] = useState<{
     data: any
     pageModule: any
@@ -130,6 +141,12 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (!resolvedSrc) {
+      setState(null)
+      setLoading(false)
+      return
+    }
+
     let cancelled = false
     setLoading(true)
     setState(null)
@@ -144,10 +161,17 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
       ])
 
       const routes = window.__EGGPLANT_ROUTES__ ?? []
-      const m = match(src, routes as any)
+      const m = match(resolvedSrc!, routes as any)
       if (!m || cancelled) return
 
-      const res = await fetch('/api' + src)
+      // Check belongsInFrame constraint on client
+      const { isAllowedInFrame: allowed } = await import('../routes')
+      if (!allowed(m.route as any, name ?? null)) {
+        if (!cancelled) setLoading(false)
+        return
+      }
+
+      const res = await fetch('/api' + resolvedSrc)
       if (!res.ok || cancelled) return
       const json = await res.json()
 
@@ -178,7 +202,7 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
 
     load()
     return () => { cancelled = true }
-  }, [src])
+  }, [resolvedSrc])
 
   // Subscribe to TupleStore changes and WS updates
   useEffect(() => {
@@ -207,14 +231,16 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
       unsubStore()
       unsubWs?.()
     }
-  }, [src, state?.store])
+  }, [resolvedSrc, state?.store])
+
+  if (!resolvedSrc) return null
 
   if (loading || !state) {
-    return React.createElement('div', { 'data-frame-src': src }, fallback ?? null)
+    return React.createElement('div', { 'data-frame-src': resolvedSrc }, fallback ?? null)
   }
 
   const Page = state.pageModule.default
-  return React.createElement('div', { 'data-frame-src': src },
+  return React.createElement('div', { 'data-frame-src': resolvedSrc },
     React.createElement(Page, state.data)
   )
 }
@@ -266,6 +292,6 @@ export function Frame(props: FrameProps) {
   return React.createElement(
     Suspense,
     { fallback: fallback ?? React.createElement('div', null, 'Loading...') },
-    React.createElement(FrameInner, { src, ctx })
+    React.createElement(FrameInner, { src, ctx, frameName: props.name })
   )
 }

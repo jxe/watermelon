@@ -18,7 +18,7 @@ export interface ShellProps {
   routeData?: RouteData
   clientScript?: string       // path to Vite-built client bundle
   clientStylesheet?: string   // path to Vite-built CSS file
-  routes?: Array<{ pattern: string }>  // route patterns for client-side matching
+  routes?: Array<{ pattern: string; belongsInFrame?: string | string[] }>  // route patterns + frame constraints for client-side matching
   devMode?: boolean           // inject Vite dev scripts (HMR, React Refresh)
 }
 

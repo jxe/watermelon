@@ -18,7 +18,7 @@ export default routes({
   },
 
   '/channel/:channelId': {
-    frameOnly: true,              // only renders inside a Frame
+    belongsInFrame: 'main',            // only renders inside the "main" Frame
     page: 'channel.$channelId',   // optional: custom page filename
     data: `
       channel(id: $channelId, name, topic)
@@ -33,7 +33,7 @@ export default routes({
 
 - **`data`** (required) --- a datalog query string declaring what data to fetch
 - **`page`** (optional) --- custom page component filename (without extension). If omitted, the filename is derived from the route pattern.
-- **`frameOnly`** (optional) --- when `true`, the route can only render inside a `<Frame>`, not as a standalone page. Direct navigation returns 404, but the JSON API endpoint still works. See [Frames](./frames.md) for details.
+- **`belongsInFrame`** (optional) --- a frame name (`string`) or array of frame names (`string[]`) that this route is allowed to render in. Routes with `belongsInFrame` return 404 for direct navigation, and named Frames enforce that the route is allowed in their frame. The JSON API endpoint still works for all routes. See [Frames](./frames.md) for details.
 
 ## URL Patterns
 
@@ -57,7 +57,7 @@ Every route serves two response types from the same URL:
 GET /workspace/ws-1
 ```
 
-Returns a streamed HTML page rendered server-side. Routes marked `frameOnly` return 404 for direct SSR requests.
+Returns a streamed HTML page rendered server-side. Routes marked `belongsInFrame` return 404 for direct SSR requests.
 
 ### JSON API
 
@@ -65,7 +65,7 @@ Returns a streamed HTML page rendered server-side. Routes marked `frameOnly` ret
 GET /api/workspace/ws-1
 ```
 
-Returns the shaped JSON data directly. The `/api` prefix is stripped before matching. JSON API endpoints work for all routes, including `frameOnly` routes (Frames need them to fetch data on the client).
+Returns the shaped JSON data directly. The `/api` prefix is stripped before matching. JSON API endpoints work for all routes, including `belongsInFrame` routes (Frames need them to fetch data on the client).
 
 You can also request JSON from the primary URL by sending `Accept: application/json`:
 

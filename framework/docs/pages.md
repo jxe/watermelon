@@ -130,7 +130,7 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
 }
 ```
 
-Named Frames read their src from the URL query string (e.g., `?main=/channel/ch-1`). Links starting with `?` trigger query-only navigation --- no page data refetch, only the targeted Frame updates. See [Frames](./frames.md) for the full details on named frames, `frameOnly` routes, nesting, safety features, and streaming behavior.
+Named Frames read their src from the URL query string (e.g., `?main=/channel/ch-1`). Links starting with `?` trigger query-only navigation --- no page data refetch, only the targeted Frame updates. See [Frames](./frames.md) for the full details on named frames, `belongsInFrame` routes, nesting, safety features, and streaming behavior.
 
 ## Mutations
 

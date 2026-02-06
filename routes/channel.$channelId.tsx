@@ -54,6 +54,7 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
         {selectedMessageId && (
           <aside className="w-[360px] border-l border-gray-300 overflow-y-auto">
             <Frame
+              name="detail"
               src={`/channel/${channel?.id}/message/${selectedMessageId}`}
               fallback={<p className="p-4 text-gray-400">Loading detail...</p>}
             />

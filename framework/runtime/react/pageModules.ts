@@ -14,7 +14,7 @@ declare global {
       nestingTree: ClientNestingTree
       clauseMeta: ClauseMeta[]
     }
-    __EGGPLANT_ROUTES__: Array<{ pattern: string }>
+    __EGGPLANT_ROUTES__: Array<{ pattern: string; belongsInFrame?: string | string[] }>
     // Map of route pattern → async page module loader.
     // Set by the app's client entry (not by the framework).
     __EGGPLANT_PAGES__: Record<string, () => Promise<any>>

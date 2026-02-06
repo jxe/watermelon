@@ -14,7 +14,7 @@ export interface RouteDef {
   pattern: string
   data: DataDef
   page?: string       // custom page filename (without extension)
-  frameOnly?: boolean  // route can only render inside a Frame, not as a standalone page
+  belongsInFrame?: string | string[]  // route can only render inside the named Frame(s)
   queryPlan?: QueryPlan
   nestingTree?: NestingTree
   clientNestingTree?: ClientNestingTree  // JSON-serializable, for hydration
@@ -24,7 +24,20 @@ export interface RouteDef {
 export interface RouteEntry {
   data: string
   page?: string       // custom page filename (without extension)
-  frameOnly?: boolean  // route can only render inside a Frame, not as a standalone page
+  belongsInFrame?: string | string[]  // route can only render inside the named Frame(s)
+}
+
+/**
+ * Check whether a route is allowed to render inside a frame with the given name.
+ * - If the route has no `belongsInFrame`, it's allowed everywhere.
+ * - If frameName is null/undefined (unnamed frame or explicit src), the check is skipped.
+ * - Otherwise, the frame name must appear in the route's `belongsInFrame` list.
+ */
+export function isAllowedInFrame(route: RouteDef, frameName: string | null | undefined): boolean {
+  if (!route.belongsInFrame) return true
+  if (!frameName) return true  // unnamed frames / explicit src bypass the check
+  const allowed = Array.isArray(route.belongsInFrame) ? route.belongsInFrame : [route.belongsInFrame]
+  return allowed.includes(frameName)
 }
 
 // Match a URL path against a route pattern, extract params
