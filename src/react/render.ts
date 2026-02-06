@@ -1,0 +1,104 @@
+// SSR rendering pipeline: executes a route's view, resolves the page component,
+// and renders to a pipeable Node.js stream using React 19's streaming SSR.
+// Frame components resolve as async Suspense boundaries within the stream.
+
+import React from 'react'
+import { renderToPipeableStream } from 'react-dom/server'
+import { Writable, PassThrough } from 'stream'
+import { RouteDef, matchRoute, executeRoute } from '../index'
+import { Schema } from '../schema'
+import { FrameContext, FrameContextValue } from './context'
+import { resolvePageComponent } from './pages'
+import { Shell } from './Shell'
+
+export interface RenderOptions {
+  route: RouteDef
+  params: Record<string, string>
+  data: any              // already-executed shaped data
+  routes: RouteDef[]     // full route table (for Frame resolution)
+  prisma: any
+  schema: Schema
+  pagesDir: string
+}
+
+/**
+ * Render a matched route to an HTML stream.
+ * Returns a Node.js PassThrough stream that can be piped to an HTTP response.
+ *
+ * The stream sends the shell immediately, then streams in Suspense boundaries
+ * (including Frame components) as they resolve.
+ */
+export async function renderRoute(opts: RenderOptions): Promise<{
+  stream: PassThrough
+  statusCode: number
+}> {
+  const { route, params, data, routes, prisma, schema, pagesDir } = opts
+
+  // Resolve the page component for this route
+  const pageModule = await resolvePageComponent(route.pattern, pagesDir)
+  const Page = pageModule.default
+
+  // Build the FrameContext for this render
+  const frameCtx: FrameContextValue = {
+    routes,
+    prisma,
+    schema,
+    pagesDir,
+    depth: 0,
+    frameStack: new Set(),
+  }
+
+  // Build the React element tree
+  const element = React.createElement(
+    Shell,
+    null,
+    React.createElement(
+      FrameContext.Provider,
+      { value: frameCtx },
+      React.createElement(Page, data)
+    )
+  )
+
+  // Create a PassThrough stream for the HTTP response
+  const passThrough = new PassThrough()
+  let statusCode = 200
+
+  return new Promise((resolve) => {
+    const { pipe } = renderToPipeableStream(element, {
+      onShellReady() {
+        // Shell is ready — start streaming
+        resolve({ stream: passThrough, statusCode })
+        pipe(passThrough)
+      },
+      onShellError() {
+        statusCode = 500
+        passThrough.end('<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>')
+        resolve({ stream: passThrough, statusCode })
+      },
+      onError(error: unknown) {
+        console.error('SSR streaming error:', error)
+      },
+    })
+  })
+}
+
+/**
+ * Render a route to a complete HTML string (non-streaming, for simpler use cases).
+ */
+export async function renderRouteToString(opts: RenderOptions): Promise<{
+  html: string
+  statusCode: number
+}> {
+  const { stream, statusCode } = await renderRoute(opts)
+
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = []
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk))
+    stream.on('end', () => {
+      resolve({
+        html: '<!DOCTYPE html>' + Buffer.concat(chunks).toString('utf-8'),
+        statusCode,
+      })
+    })
+  })
+}

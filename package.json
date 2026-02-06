@@ -1,0 +1,32 @@
+{
+  "name": "viewpoint",
+  "version": "1.0.0",
+  "description": "A declarative web framework: datalog views + TypeScript shape functions",
+  "main": "dist/src/index.js",
+  "scripts": {
+    "dev": "npx tsx example/server.ts",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "npx tsx example/seed.ts",
+    "test": "npx tsx test/test.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@hono/node-server": "^1.13.0",
+    "@prisma/adapter-pg": "^7.3.0",
+    "@prisma/client": "^7.3.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "dotenv": "^16.4.7",
+    "hono": "^4.7.0",
+    "prisma": "^7.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.2.1"
+  }
+}
