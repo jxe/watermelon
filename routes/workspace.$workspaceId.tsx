@@ -1,6 +1,6 @@
 import React from 'react'
-import { Frame } from '../../src/react/Frame'
-import type { RouteProps } from '../generated/views.types'
+import { Frame } from 'eggplant/react'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   const defaultChannel = channel[0]

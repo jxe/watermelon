@@ -4,10 +4,6 @@
 
 - [ ] I'm not so sure the client side tuplestores and wireformat stuff for updating and so on is right
 
-## Milestone 2 — Vite Plugin & other improvements
-
-- **Vite plugin**: formalize the framework as a Vite plugin
-
 ## Milestone 3 — Other Improvements
 
 - Consider using the fetch-router from github.com/remix-run/remix/ on both server and client for routing, instead of our custom implementation

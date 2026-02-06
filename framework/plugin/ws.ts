@@ -12,7 +12,7 @@ interface ClientState {
   subscriptions: Map<string, CacheKey>  // keyStr -> CacheKey
 }
 
-export class ViewpointWsServer {
+export class EggplantWsServer {
   private wss: WebSocketServer
   private clients = new Map<WebSocket, ClientState>()
   // Reverse index: cache keyStr -> set of subscribed clients

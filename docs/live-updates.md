@@ -1,6 +1,6 @@
 # Live Updates
 
-Viewpoint provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, caching, diffing, and WebSocket broadcast.
+Eggplant provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, caching, diffing, and WebSocket broadcast.
 
 ## Architecture Overview
 
@@ -8,10 +8,10 @@ Viewpoint provides automatic live updates --- when data changes in the database,
 Mutation (client-side: optimistic update applied instantly)
     |
     v
-POST to server --> Prisma call + pg_notify('viewpoint_<table>', row_data)
+POST to server --> Prisma call + pg_notify('eggplant_<table>', row_data)
     |
     v
-PgListener (LISTEN on viewpoint_* channels)
+PgListener (LISTEN on eggplant_* channels)
     |
     v
 Row-level filtering (skip unrelated views)
@@ -31,7 +31,7 @@ autoShape + shape --> re-render with confirmed data
 
 ## Server Components
 
-### Tuple Cache (`src/cache.ts`)
+### Tuple Cache (`framework/plugin/cache.ts`)
 
 The server maintains a cache of executed views:
 
@@ -43,13 +43,13 @@ The cache enables:
 - Diffing old vs new data after changes
 - Row-level filtering (knowing which params a view was executed with)
 
-### PgListener (`src/listener.ts`)
+### PgListener (`framework/plugin/listener.ts`)
 
 A dedicated Postgres connection that listens for change notifications:
 
 ```sql
-LISTEN viewpoint_message;
-LISTEN viewpoint_channel;
+LISTEN eggplant_message;
+LISTEN eggplant_channel;
 -- etc for each table referenced by routes
 ```
 
@@ -75,7 +75,7 @@ The listener compares the notification payload against each view's resolved bind
 // -> Revalidate (channelId matches)
 ```
 
-### Tuple Diff (`src/diff.ts`)
+### Tuple Diff (`framework/plugin/diff.ts`)
 
 After re-querying a view, the new tuples are diffed against the cached tuples:
 
@@ -89,7 +89,7 @@ interface TupleDiff {
 
 Diffing uses the `_pk` (primary key) field that's automatically included in every tuple. Rows with new PKs are "added", missing PKs are "removed", and same-PK rows with different values are "changed".
 
-### WebSocket Server (`src/ws.ts`)
+### WebSocket Server (`framework/plugin/ws.ts`)
 
 Clients subscribe to routes via WebSocket:
 
@@ -111,18 +111,18 @@ When `onDiff` is called, the server broadcasts the updated tuples and rawRows to
 
 ## Client Components
 
-### Hydration (`src/react/hydrate.ts`)
+### Hydration (`framework/runtime/react/hydrate.ts`)
 
 On page load, the client:
 
-1. Reads `window.__VIEWPOINT__` (pattern, params, tuples, rawRows, nestingTree, clauseMeta)
+1. Reads `window.__EGGPLANT__` (pattern, params, tuples, rawRows, nestingTree, clauseMeta)
 2. Dynamically imports the page module
 3. Verifies client-side shaping matches server by running `autoShape(nestingTree, rawRows, tuples)` + `shape()`
 4. Initializes the router with tuple data
 5. Renders with `hydrateRoot` --- the `App` component creates a `TupleStore` and binds mutations with optimistic update support
 6. Subscribes to WebSocket for the current route
 
-### TupleStore (`src/react/tupleStore.ts`)
+### TupleStore (`framework/runtime/react/tupleStore.ts`)
 
 The client-side tuple store holds raw tuples and re-derives shaped data locally:
 
@@ -132,7 +132,7 @@ The client-side tuple store holds raw tuples and re-derives shaped data locally:
 - Uses `useSyncExternalStore` for efficient React integration
 - Reconciles optimistic ops when server patches arrive
 
-### useLiveData Hook (`src/react/useLiveData.ts`)
+### useLiveData Hook (`framework/runtime/react/useLiveData.ts`)
 
 The `App` component uses this hook to manage live data:
 
@@ -163,57 +163,18 @@ On hydration, `subscribeToFrames()` finds all frame elements and subscribes to t
 
 ### Server Setup
 
-Pass the required options to `createServer`:
-
-```typescript
-import { Pool } from 'pg'
-import { createServer } from 'viewpoint/server'
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL })
-
-const { app, wsServer, listener, cache } = createServer({
-  routes,
-  schema,
-  prisma,
-  pagesDir,
-  pool,                    // Required for pg_notify
-  connectionString: process.env.DATABASE_URL,  // For PgListener
-})
-
-// Handle WebSocket upgrades
-server.on('upgrade', (req, socket, head) => {
-  wsServer?.handleUpgrade(req, socket, head)
-})
-
-// Start listening for changes
-await listener?.start()
-```
+Live updates are configured automatically by the Eggplant Vite plugin. When `DATABASE_URL` is set in your environment, the plugin sets up the pg pool, PgListener, WebSocket server, and cache internally. No manual `createServer` call is needed.
 
 ### Client Setup
 
-The client entry registers page modules for dynamic import:
-
-```typescript
-// example/client.ts
-window.__VIEWPOINT_PAGES__ = {
-  '/channel/:channelId': () => import('./pages/channel.$channelId'),
-  '/workspace/:workspaceId': () => import('./pages/workspace.$workspaceId'),
-  // ...
-}
-```
-
-The Shell includes the hydration script:
-
-```html
-<script src="/client.js" type="module"></script>
-```
+The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__EGGPLANT_PAGES__` map and hydration script are injected by the plugin --- no manual `client.ts` is needed.
 
 ## Data Flow Example
 
 1. User A views `/channel/ch-1` --- SSR renders the page, client hydrates with tuples and subscribes via WS
 2. User B sends a message in `ch-1` --- `mutations.sendMessage()` optimistically inserts a tuple, then POSTs to server
 3. User B sees the message **instantly** (optimistic update)
-4. Server executes `prisma.message.create()` and `pg_notify('viewpoint_message', { channelId: 'ch-1', ... })`
+4. Server executes `prisma.message.create()` and `pg_notify('eggplant_message', { channelId: 'ch-1', ... })`
 5. PgListener receives notification, finds cached view for `/channel/ch-1`
 6. Re-queries the channel view, diffs tuples, updates cache
 7. WS broadcasts `{ type: 'patch', pattern, params, tuples, rawRows }` to User A and User B

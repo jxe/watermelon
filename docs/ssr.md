@@ -1,6 +1,6 @@
 # Streaming SSR
 
-Viewpoint uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via WebSocket.
+Eggplant uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via WebSocket.
 
 ## Rendering Pipeline
 
@@ -39,7 +39,7 @@ Every page is wrapped in a `Shell` component that provides the HTML document str
       <!-- page content streams here -->
     </div>
     <script>
-      window.__VIEWPOINT__ = {
+      window.__EGGPLANT__ = {
         pattern: "/channel/:channelId",
         params: { channelId: "ch-1" },
         data: { /* shaped data */ }
@@ -52,7 +52,7 @@ Every page is wrapped in a `Shell` component that provides the HTML document str
 
 The shell:
 - Sends immediately via `onShellReady`, establishing the HTTP connection
-- Injects `window.__VIEWPOINT__` with route metadata and shaped data for hydration
+- Injects `window.__EGGPLANT__` with route metadata and shaped data for hydration
 - Includes the client bundle script for hydration and live updates
 
 ## Streaming with Suspense
@@ -91,7 +91,7 @@ The rendering pipeline handles errors at multiple levels:
 For cases where you need the complete HTML string (testing, static generation), use `renderRouteToString`:
 
 ```typescript
-import { renderRouteToString } from 'viewpoint/react'
+import { renderRouteToString } from 'eggplant/react'
 
 const { html, statusCode } = await renderRouteToString({
   route, params, data, routes, prisma, schema, pagesDir,
@@ -105,7 +105,7 @@ This collects all streamed chunks and concatenates them into a single string.
 
 After the server-rendered HTML loads, the client:
 
-1. **Read context** --- `window.__VIEWPOINT__` provides pattern, params, tuples, rawRows, nestingTree, and clauseMeta
+1. **Read context** --- `window.__EGGPLANT__` provides pattern, params, tuples, rawRows, nestingTree, and clauseMeta
 2. **Load page module** --- dynamically imports the page component based on pattern
 3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows, tuples)` + `shape()` client-side to confirm it matches server output
 4. **Hydrate** --- calls `hydrateRoot()` with an `App` component that creates a `TupleStore`
@@ -113,9 +113,9 @@ After the server-rendered HTML loads, the client:
 6. **Subscribe** --- opens a WebSocket and subscribes to the current route
 
 ```typescript
-// src/react/hydrate.ts (simplified)
+// framework/runtime/react/hydrate.ts (simplified)
 async function hydrate() {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = window.__VIEWPOINT__
+  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = window.__EGGPLANT__
 
   const pageModule = await loadPageModule(pattern)
   const data = autoShape(nestingTree, rawRows, tuples)
@@ -159,21 +159,7 @@ The `subscribeToFrames()` function:
 
 ### Client Entry
 
-The client entry file registers page modules for dynamic import:
-
-```typescript
-// example/client.ts
-import './src/react/hydrate'
-
-window.__VIEWPOINT_PAGES__ = {
-  '/workspace/:workspaceId': () => import('./pages/workspace.$workspaceId'),
-  '/channel/:channelId': () => import('./pages/channel.$channelId'),
-  '/channel/:channelId/message/:messageId': () => import('./pages/channel.$channelId.message.$messageId'),
-  '/user/:userId': () => import('./pages/user.$userId'),
-}
-```
-
-This is built with Vite and served as `/client.js`.
+The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__EGGPLANT_PAGES__` map and hydration script are injected by the plugin --- no manual client entry file is needed.
 
 ## Live Update Flow
 

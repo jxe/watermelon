@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { Frame } from '../../src/react/Frame'
-import { mutate, type RouteProps } from '../generated/views.types'
+import { Frame } from 'eggplant/react'
+import { mutate, type RouteProps } from '../generated/eggplant.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',

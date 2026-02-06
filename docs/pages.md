@@ -1,6 +1,6 @@
 # Pages
 
-Page components are the UI layer of Viewpoint. Each page module exports a **default component** that receives auto-shaped data as props, and optional **mutations** for data modification.
+Page components are the UI layer of Eggplant. Each page module exports a **default component** that receives auto-shaped data as props, and optional **mutations** for data modification.
 
 ## Auto-Shape
 
@@ -42,9 +42,9 @@ Key properties of auto-shape:
 A page module only needs a default component:
 
 ```typescript
-// pages/workspace.$workspaceId.tsx
+// routes/workspace.$workspaceId.tsx
 import React from 'react'
-import type { RouteProps } from '../generated/views.types'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return <div>...</div>
@@ -54,8 +54,8 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
 Any transforms like sorting can be done directly in the component:
 
 ```typescript
-// pages/channel.$channelId.tsx
-import { mutate, type RouteProps } from '../generated/views.types'
+// routes/channel.$channelId.tsx
+import { mutate, type RouteProps } from '../generated/eggplant.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -73,7 +73,7 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
 
 ## File Resolution
 
-Page components are resolved from the `pagesDir` directory. The route pattern maps to a filename using dots as separators and `$` prefixes for parameters:
+Page components are resolved from the `routes/` directory. The route pattern maps to a filename using dots as separators and `$` prefixes for parameters:
 
 | Route pattern | Filename |
 |---|---|
@@ -91,7 +91,7 @@ If you provide a `page` field in the route entry, that name is used instead of t
 Import the generated `RouteProps` interface to type auto-shaped data:
 
 ```typescript
-import type { RouteProps } from '../generated/views.types'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
@@ -105,7 +105,7 @@ Run `npm run generate` to produce the type definitions from your routes and sche
 Page components can embed other routes inline using the `<Frame>` component. This is how you compose pages from multiple independent routes without iframes or client-side fetching:
 
 ```tsx
-import { Frame } from 'viewpoint/react'
+import { Frame } from 'eggplant/react'
 
 export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
   const defaultChannel = channel[0]
@@ -138,7 +138,7 @@ During SSR, each Frame is a Suspense boundary --- the outer page streams immedia
 Pages can export mutations for data modification. Mutations are directly callable functions:
 
 ```typescript
-import { mutate, type RouteViews } from '../generated/views.types'
+import { mutate, type RouteViews } from '../generated/eggplant.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -178,10 +178,10 @@ See [Mutations](./mutations.md) for full documentation on the `mutate()` functio
 Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file:
 
 ```typescript
-// pages/workspace.$workspaceId.tsx
+// routes/workspace.$workspaceId.tsx
 import React from 'react'
-import { Frame } from 'viewpoint/react'
-import type { RouteProps } from '../generated/views.types'
+import { Frame } from 'eggplant/react'
+import type { RouteProps } from '../generated/eggplant.types'
 
 // Auto-shape provides nested data:
 // {

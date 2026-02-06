@@ -1,11 +1,11 @@
 # Frames
 
-Frames are Viewpoint's mechanism for composable route embedding. The `<Frame>` component embeds another route's rendered output inline --- no iframes, no client-side fetching. During SSR, the sub-route's full pipeline runs server-side: view execution, shaping, and rendering.
+Frames are Eggplant's mechanism for composable route embedding. The `<Frame>` component embeds another route's rendered output inline --- no iframes, no client-side fetching. During SSR, the sub-route's full pipeline runs server-side: view execution, shaping, and rendering.
 
 ## Basic Usage
 
 ```tsx
-import { Frame } from 'viewpoint/react'
+import { Frame } from 'eggplant/react'
 
 export default function Workspace({ channels }) {
   const defaultChannel = channels[0]
@@ -198,9 +198,9 @@ export default routes({
 ```
 
 ```tsx
-// pages/workspace.$workspaceId.tsx
-import { Frame } from 'viewpoint/react'
-import type { RouteProps } from '../generated/views.types'
+// routes/workspace.$workspaceId.tsx
+import { Frame } from 'eggplant/react'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
   const defaultChannel = channel[0]

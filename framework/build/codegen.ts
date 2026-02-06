@@ -8,9 +8,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { ParsedView } from './viewParser'
 import { Schema, parseSchema, prismaTypeToTS, SchemaModel, getPrimaryKey } from './schema'
-import { RouteDef } from './index'
+import { RouteDef } from '../runtime/routes'
 import { buildQueryPlan } from './queryPlanner'
-import { buildNestingTree, inferCardinality, NestingNode } from './autoShape'
+import { buildNestingTree, inferCardinality, NestingNode } from '../runtime/autoShape'
 
 function findModel(schema: Schema, name: string): SchemaModel | undefined {
   const lower = name.toLowerCase()
@@ -157,25 +157,24 @@ export function generateAutoShapeTypes(route: RouteDataDef, schema: Schema): str
 }
 
 export interface GenerateOptions {
-  prismaImportPath?: string   // e.g. '../prisma/client' — relative from output file
-  frameworkImportPath?: string // e.g. '../../src/mutations' — relative from output file
+  prismaImportPath?: string   // e.g. './prisma/client' — relative from output file
+  frameworkImportPath?: string // e.g. 'eggplant/mutations' — module specifier
 }
 
 export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: GenerateOptions): string {
+  const frameworkImport = opts?.frameworkImportPath ?? 'eggplant/mutations'
+  const prismaImport = opts?.prismaImportPath ?? './prisma/client'
+
   const lines: string[] = [
     '// AUTO-GENERATED — do not edit',
-    '// Generated from views and schema',
+    '// Generated from routes and schema',
+    '',
+    `import { createMutate } from '${frameworkImport}'`,
+    `import type { Prisma } from '${prismaImport}'`,
+    '',
+    'export const mutate = createMutate<Prisma.TypeMap>()',
     '',
   ]
-
-  // Emit typed mutate export if Prisma import path is provided
-  if (opts?.prismaImportPath && opts?.frameworkImportPath) {
-    lines.push(`import { createMutate } from '${opts.frameworkImportPath}'`)
-    lines.push(`import type { Prisma } from '${opts.prismaImportPath}'`)
-    lines.push('')
-    lines.push('export const mutate = createMutate<Prisma.TypeMap>()')
-    lines.push('')
-  }
 
   const bodies = routes.map(r => generateTupleTypes(r, schema))
   const autoShapeBodies = routes.map(r => generateAutoShapeTypes(r, schema))
@@ -200,10 +199,10 @@ export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: 
   return lines.join('\n') + '\n' + bodies.join('\n') + '\n' + autoShapeBodies.join('\n') + '\n' + routeMap.join('\n') + '\n' + autoShapeMap.join('\n') + '\n'
 }
 
-// CLI: generate types from a views module + schema file.
-//   npx tsx src/codegen.ts <views-module> <schema-file> <output-file> [--prisma <import-path>] [--framework <import-path>]
+// Generate types from a routes module + schema file, write to output path.
+//   npx tsx framework/build/codegen.ts <routes-module> <schema-file> <output-file>
 export async function generate(
-  viewsModulePath: string,
+  routesModulePath: string,
   schemaFilePath: string,
   outputPath: string,
   opts?: GenerateOptions,
@@ -211,9 +210,9 @@ export async function generate(
   const schemaSource = fs.readFileSync(schemaFilePath, 'utf-8')
   const schema = parseSchema(schemaSource)
 
-  // Import the views module — it exports RouteDef[] as default
-  const viewsModule = await import(path.resolve(viewsModulePath))
-  const routeDefs: RouteDef[] = viewsModule.default
+  // Import the routes module — it exports RouteDef[] as default
+  const routesModule = await import(path.resolve(routesModulePath))
+  const routeDefs: RouteDef[] = routesModule.default
 
   const routeDataDefs: RouteDataDef[] = routeDefs.map(r => ({
     routePattern: r.pattern,
@@ -233,28 +232,13 @@ export async function generate(
 // Run as CLI
 if (require.main === module || process.argv[1]?.endsWith('codegen.ts')) {
   const args = process.argv.slice(2)
-  const positional: string[] = []
-  const flags: Record<string, string> = {}
+  const [routesModule, schemaFile, outputFile] = args
 
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--prisma' && args[i + 1]) {
-      flags.prisma = args[++i]
-    } else if (args[i] === '--framework' && args[i + 1]) {
-      flags.framework = args[++i]
-    } else {
-      positional.push(args[i])
-    }
-  }
-
-  const [viewsModule, schemaFile, outputFile] = positional
-  if (!viewsModule || !schemaFile || !outputFile) {
-    console.error('Usage: npx tsx src/codegen.ts <views-module> <schema-file> <output-file> [--prisma <import-path>] [--framework <import-path>]')
+  if (!routesModule || !schemaFile || !outputFile) {
+    console.error('Usage: npx tsx framework/build/codegen.ts <routes-module> <schema-file> <output-file>')
     process.exit(1)
   }
-  generate(viewsModule, schemaFile, outputFile, {
-    prismaImportPath: flags.prisma,
-    frameworkImportPath: flags.framework,
-  }).catch(err => {
+  generate(routesModule, schemaFile, outputFile).catch(err => {
     console.error(err)
     process.exit(1)
   })

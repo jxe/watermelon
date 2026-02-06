@@ -9,7 +9,7 @@
 
 import React, { use, useContext, useState, useEffect, Suspense } from 'react'
 import { matchRoute } from '../routes'
-import { FrameContext, FrameContextValue, MAX_FRAME_DEPTH } from './context'
+import { FrameContext, type FrameContextValue, MAX_FRAME_DEPTH } from './context'
 
 export interface FrameProps {
   src: string
@@ -37,8 +37,8 @@ async function resolveFrame(
 
   // Dynamic imports — these are server-only modules that must not be bundled into the client
   const [{ executeRoute }, { resolvePageModule }] = await Promise.all([
-    import('../index'),
-    import('./pages'),
+    import('../../plugin/execute'),
+    import('../../plugin/react/pages'),
   ])
 
   // Resolve the sub-route's page module (component + mutations)
@@ -116,7 +116,7 @@ function ClientFrame({ src, fallback }: FrameProps) {
         import('./tupleStore'),
       ])
 
-      const routes = window.__VIEWPOINT_ROUTES__ ?? []
+      const routes = window.__EGGPLANT_ROUTES__ ?? []
       const m = match(src, routes as any)
       if (!m || cancelled) return
 

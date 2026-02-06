@@ -1,7 +1,7 @@
 // HTML document shell that wraps page content during SSR.
 
 import React from 'react'
-import type { ClientNestingTree, ClauseMeta } from '../autoShape'
+import type { ClientNestingTree, ClauseMeta } from '../../runtime/autoShape'
 
 export interface RouteData {
   pattern: string
@@ -33,8 +33,8 @@ export function Shell({ children, routeData, clientScript, clientStylesheet, rou
         <div id="root">{children}</div>
         {(routeData || routes) && (
           <script dangerouslySetInnerHTML={{ __html:
-            (routeData ? `window.__VIEWPOINT__=${JSON.stringify(routeData)};` : '') +
-            (routes ? `window.__VIEWPOINT_ROUTES__=${JSON.stringify(routes)};` : '')
+            (routeData ? `window.__EGGPLANT__=${JSON.stringify(routeData)};` : '') +
+            (routes ? `window.__EGGPLANT_ROUTES__=${JSON.stringify(routes)};` : '')
           }} />
         )}
         {clientScript && (

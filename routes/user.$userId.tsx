@@ -1,5 +1,5 @@
 import React from 'react'
-import type { RouteProps } from '../generated/views.types'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function UserProfile({ user, membership }: RouteProps['/user/:userId']) {
   return (

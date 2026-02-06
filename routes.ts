@@ -1,4 +1,4 @@
-import { routes } from '../src'
+import { routes } from 'eggplant'
 
 export default routes({
   '/workspace/:workspaceId': {

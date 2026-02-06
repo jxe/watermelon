@@ -6,8 +6,8 @@
 // from that structure and uses it to transform flat per-clause tuple
 // arrays into nested objects/arrays at runtime.
 
-import type { QueryPlan, QueryStep } from './queryPlanner'
-import type { JoinDep } from './viewParser'
+import type { QueryPlan, QueryStep } from '../build/queryPlanner'
+import type { JoinDep } from '../build/viewParser'
 
 // Client-safe nesting types — no QueryStep reference, serializable as JSON.
 // autoShape() operates on these; the server's NestingNode extends them.

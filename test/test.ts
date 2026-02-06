@@ -3,20 +3,16 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import {
-  parseSchema,
-  matchRoute,
-  compileRoutes,
-  executeRoute,
-  generateAllTypes,
-  RouteDataDef,
-  parseView,
-} from '../src'
-import viewRoutes from '../example/routes'
+import { parseSchema } from '../framework/build/schema'
+import { parseView } from '../framework/build/viewParser'
+import { generateAllTypes, RouteDataDef } from '../framework/build/codegen'
+import { matchRoute } from '../framework/runtime/routes'
+import { compileRoutes, executeRoute } from '../framework/plugin/execute'
+import viewRoutes from '../routes'
 
 // ── Load and parse schema ────────────────────────────────────────
 const schemaSource = fs.readFileSync(
-  path.join(__dirname, '../example/schema.prisma'),
+  path.join(__dirname, '../schema.prisma'),
   'utf-8'
 )
 const schema = parseSchema(schemaSource)

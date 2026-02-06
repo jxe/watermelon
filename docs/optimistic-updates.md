@@ -1,6 +1,6 @@
 # Optimistic Updates
 
-Mutations in Viewpoint are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic tuple from your mutation descriptor and applies it to the local tuple store immediately.
+Mutations in Eggplant are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic tuple from your mutation descriptor and applies it to the local tuple store immediately.
 
 ## How It Works
 
@@ -122,7 +122,7 @@ The rollback removes the optimistic tuple, re-runs `autoShape`, and the UI rever
 The server sends raw tuples alongside shaped data during SSR:
 
 ```typescript
-window.__VIEWPOINT__ = {
+window.__EGGPLANT__ = {
   pattern: '/channel/:channelId',
   params: { channelId: 'ch-1' },
   data: { /* shaped data for SSR */ },

@@ -1,13 +1,13 @@
 # Schema Integration
 
-Viewpoint uses your Prisma schema as the source of truth for your data model. The framework parses the schema to understand models, fields, types, and relations --- then uses that information for query planning, type coercion, and code generation.
+Eggplant uses your Prisma schema as the source of truth for your data model. The framework parses the schema to understand models, fields, types, and relations --- then uses that information for query planning, type coercion, and code generation.
 
 ## Schema Parsing
 
 At startup, the Prisma schema file is parsed into a structured representation:
 
 ```typescript
-import { parseSchema } from 'viewpoint'
+import { parseSchema } from 'eggplant'
 import * as fs from 'fs'
 
 const schemaSource = fs.readFileSync('schema.prisma', 'utf-8')
@@ -66,18 +66,14 @@ The codegen tool reads your routes file and Prisma schema, then generates TypeSc
 ```bash
 npm run generate
 # or directly:
-npx tsx src/codegen.ts <routes-module> <schema-file> <output-file> [--prisma <path>] [--framework <path>]
+npx tsx framework/build/codegen.ts <routes-module> <schema-file> <output-file>
 ```
 
-For the example app:
+For example:
 
 ```bash
-npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts \
-  --prisma ../generated/prisma/client \
-  --framework ../../src
+npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts
 ```
-
-The `--prisma` and `--framework` flags enable generation of a typed `mutate` export (see below).
 
 ### Generated Types
 
@@ -142,7 +138,7 @@ export interface RouteProps {
 Import `RouteProps` in your page files to type component props:
 
 ```typescript
-import type { RouteProps } from '../generated/views.types'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
@@ -164,10 +160,10 @@ No manual type annotations needed beyond the `RouteProps` import.
 
 ### Typed Mutations
 
-When you pass `--prisma` and `--framework` flags to codegen, it also generates a typed `mutate` function:
+Codegen also generates a typed `mutate` function:
 
 ```typescript
-import { createMutate } from '../../src'
+import { createMutate } from 'eggplant/mutations'
 import type { Prisma } from '../generated/prisma/client'
 
 export const mutate = createMutate<Prisma.TypeMap>()
@@ -176,7 +172,7 @@ export const mutate = createMutate<Prisma.TypeMap>()
 This `mutate` function is bound to your app's Prisma types, giving you full type inference:
 
 ```typescript
-import { mutate } from '../generated/views.types'
+import { mutate } from '../generated/eggplant.types'
 
 export const mutations = {
   // TypeScript knows this should return Prisma.MessageCreateArgs

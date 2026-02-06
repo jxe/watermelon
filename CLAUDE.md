@@ -1,4 +1,4 @@
-# Viewpoint
+# Eggplant
 
 A web framework where a single declarative file defines routes and data views (datalog-style queries) — the framework automatically nests flat relational tuples into hierarchical JSON via auto-shape, then renders them as streaming SSR React pages with automatic live updates.
 
@@ -7,8 +7,8 @@ A web framework where a single declarative file defines routes and data views (d
 Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
 1. **A Prisma schema** — ground truth for your data model
-2. **A single `routes.ts` file** — defines ALL routes, each with a **datalog-style view** (tagged template) declaring which tuples to fetch and how they join
-3. **Page components** in `pages/` — React components that receive auto-shaped nested data as props, with optional co-located mutations
+2. **A single `routes.ts` file** — defines ALL routes, each with a **datalog-style view** declaring which tuples to fetch and how they join
+3. **Page components** in `routes/` — React components that receive auto-shaped nested data as props, with optional co-located mutations
 
 The framework handles: parsing the datalog → compiling to Prisma queries → executing joins in topological order → auto-shaping flat tuples into nested JSON → rendering the page component via streaming SSR → pushing live updates to connected clients via WebSocket.
 
@@ -21,14 +21,15 @@ routes.ts (datalog views) → View Parser → Query Planner → Prisma findMany 
                                     ↓                               ↓
                          RouteProps types                flat tuples (per clause)
                                     ↓                               ↓
-                              pages/*.tsx              autoShape (nesting tree)
+                              routes/*.tsx              autoShape (nesting tree)
                               (typed props)                         ↓
                                     ↓                      nested JSON data
                               mutations export                      ↓
                                     ↓                               ↓
                               auto POST endpoints   renderToPipeableStream (SSR + Frame)
                                                                     ↓
-                              client hydration ←  TupleCache stores result
+                              Vite plugin injects    TupleCache stores result
+                              client hydration                      ↓
                                     ↓                               ↓
                               TupleStore     ←   WS tuples  ← pg_notify → PgListener
                               (tuples + optimistic layer)
@@ -49,66 +50,75 @@ routes.ts (datalog views) → View Parser → Query Planner → Prisma findMany 
 - **Isomorphic mutations with optimistic updates.** Mutations declared in page files work server-side (direct Prisma + pg_notify) and client-side (optimistic local update + POST to auto-registered endpoint). The framework derives optimistic tuples from the mutation descriptor automatically.
 - **Client-side tuple store.** The client holds raw tuples + nesting tree metadata, runs autoShape locally. This enables optimistic updates (immediate UI feedback) and efficient live updates (server sends tuples, client re-shapes).
 - **Automatic live updates.** Mutations trigger pg_notify → PgListener → cache diff → WS broadcast tuples → client TupleStore reconciles optimistic ops → autoShape → re-render.
+- **Vite plugin architecture.** The framework is a Vite plugin. The dev server, SSR, client hydration, and codegen are all handled by the plugin. User code just imports from `eggplant` and `eggplant/react`.
 
 ## Project Structure
 
 ```
-src/
-  schema.ts        — Prisma schema parser (subset), extracts models/fields/relations, detects @id
-  viewParser.ts    — Parses datalog tagged templates into structured clauses
-  queryPlanner.ts  — Compiles parsed views into ordered Prisma query execution plans
-  autoShape.ts     — Automatic nesting of flat tuples into hierarchical JSON via join graph
-  codegen.ts       — Generates TypeScript tuple interfaces, auto-shape interfaces, and typed mutate export
-  index.ts         — Core exports: routes(), compileRoutes(), matchRoute(), executeRoute(), autoShape()
-  server.ts        — Hono HTTP server with JSON API, streaming SSR, and mutation endpoints
-  cache.ts         — TupleCache with table-based reverse index for live updates
-  diff.ts          — PK-based tuple diffing (add/remove/change detection)
-  mutations.ts     — mutate() declaration helper and executeMutation() server-side runtime
-  listener.ts      — PgListener for Postgres LISTEN/NOTIFY with row-level filtering
-  ws.ts            — WebSocket server for broadcasting live updates to subscribers
-  routes.ts        — Browser-safe route matching (no Node.js dependencies)
-  react/
-    render.ts      — SSR rendering pipeline (renderToPipeableStream + Frame resolution)
-    Frame.tsx      — Frame component (Suspense-based async route embedding)
-    Shell.tsx      — HTML document shell with hydration data injection
-    context.ts     — FrameContext for sub-route resolution during SSR
-    pages.ts       — Route pattern → page component filename resolver
-    hydrate.ts     — Client-side hydration with live updates and frame subscriptions
-    tupleStore.ts  — Client-side tuple store with optimistic update support
-    useLiveData.ts — React hook for TupleStore + WebSocket subscription
-    useMutations.ts — React hook for typed mutation calls
-    index.ts       — React module exports
+routes.ts          — Route definitions importing { routes } from 'eggplant'
+schema.prisma      — Prisma schema (ground truth for data model)
+vite.config.ts     — Vite config importing the eggplant plugin
+db.ts              — Prisma 7 client + pg Pool setup
+seed.ts            — Database seed script
+styles.css         — Tailwind CSS entry
 
-example/
-  schema.prisma    — Example Prisma schema (Workspace, Channel, User, Message, Membership)
-  routes.ts        — Example routes file with four routes
-  server.ts        — Example server entry point with live updates enabled
-  client.ts        — Client entry registering page modules for dynamic import
-  vite.config.ts   — Vite config for client bundle
-  db.ts            — Prisma 7 client + pg Pool setup
-  seed.ts          — Database seed script
-  pages/
-    workspace.$workspaceId.tsx          — Workspace page with embedded channel Frame
-    channel.$channelId.tsx              — Channel page with messages and compose form
-    channel.$channelId.message.$messageId.tsx — Message detail with author Frame
-    user.$userId.tsx                    — User profile page
+routes/            — Page components (file-based routing convention)
+  workspace.$workspaceId.tsx
+  channel.$channelId.tsx
+  channel.$channelId.message.$messageId.tsx
+  user.$userId.tsx
+
+generated/
+  eggplant.types.ts  — Auto-generated typed tuple interfaces, RouteProps, and mutate export
+  prisma/            — Prisma generated client
+
+framework/
+  runtime/           — User-importable code ('eggplant', 'eggplant/react', 'eggplant/mutations')
+    index.ts         — routes(), matchRoute, autoShape, type re-exports
+    autoShape.ts     — Automatic nesting of flat tuples into hierarchical JSON via join graph
+    mutations.ts     — mutate(), createMutate(), bindMutations(), executeMutation()
+    routes.ts        — Browser-safe route matching (no Node.js dependencies)
+    react/
+      index.ts       — React module exports (Frame, Link, useRouter, useLiveData, etc.)
+      Frame.tsx      — Frame component (Suspense-based async route embedding)
+      Link.tsx       — Client-side navigation link
+      hydrate.ts     — Client-side hydration with live updates and frame subscriptions
+      tupleStore.ts  — Client-side tuple store with optimistic update support
+      useLiveData.ts — React hook for TupleStore + WebSocket subscription
+      useRouter.ts   — React hook for current route state
+      router.ts      — Client-side route navigation
+      pageModules.ts — Dynamic page module loading
+      wsManager.ts   — WebSocket connection management
+      context.ts     — FrameContext for sub-route resolution
+
+  build/             — Build-time tools (codegen, parsing)
+    codegen.ts       — Generates TypeScript types from routes + schema
+    schema.ts        — Prisma schema parser, extracts models/fields/relations, detects @id
+    viewParser.ts    — Parses datalog view syntax into structured clauses
+    queryPlanner.ts  — Compiles parsed views into ordered Prisma query execution plans
+
+  plugin/            — Vite plugin + server
+    index.ts         — Vite plugin entry: eggplant({ routes, schema, routesDir })
+    execute.ts       — compileRoutes(), executeTuples(), executeRoute()
+    server.ts        — Hono HTTP server with JSON API, streaming SSR, and mutation endpoints
+    cache.ts         — TupleCache with table-based reverse index for live updates
+    diff.ts          — PK-based tuple diffing (add/remove/change detection)
+    listener.ts      — PgListener for Postgres LISTEN/NOTIFY with row-level filtering
+    ws.ts            — WebSocket server for broadcasting live updates to subscribers
+    react/
+      render.ts      — SSR rendering pipeline (renderToPipeableStream + Frame resolution)
+      Shell.tsx      — HTML document shell with hydration data injection
+      pages.ts       — Route pattern → page component filename resolver
 
 test/
-  test.ts          — End-to-end test with mock Prisma client
+  test.ts            — End-to-end test with mock Prisma client
   cache-diff.test.ts — Unit tests for tuple cache and diffing
 
-docs/
-  README.md        — Documentation index
-  routes.md        — Route definitions and view syntax
-  pages.md         — Page components
-  mutations.md     — Isomorphic mutations
-  optimistic-updates.md — Automatic optimistic mutations and client-side tuple store
-  live-updates.md  — Change notification and WebSocket updates
-  frames.md        — Composable route embedding
-  ssr.md           — Streaming SSR and hydration
-  schema.md        — Schema parsing and codegen
+docs/                — Documentation
+  README.md, routes.md, pages.md, mutations.md, optimistic-updates.md,
+  live-updates.md, frames.md, ssr.md, schema.md
 
-prisma.config.ts   — Prisma 7 configuration (datasource URL, schema path)
+prisma.config.ts     — Prisma 7 configuration (datasource URL, schema path)
 ```
 
 ## Datalog View Syntax
@@ -131,7 +141,8 @@ Only `?variable` bindings shared across clauses create joins. Bare columns never
 
 ```bash
 npm install --ignore-scripts   # Node 23 needs --ignore-scripts for Prisma 7
-npm run dev                    # starts Hono server on :3000 (uses mock data without DATABASE_URL)
+npm run dev                    # starts Vite dev server with eggplant plugin
+npm run generate               # regenerate eggplant.types.ts from routes + schema
 npm test                       # runs end-to-end test with mock Prisma client
 ```
 
@@ -154,8 +165,8 @@ npm run dev
 
 - TypeScript (strict mode, JSX)
 - Prisma 7 (schema format + client with `@prisma/adapter-pg`)
-- Hono (HTTP server) + `@hono/node-server`
+- Vite (dev server + client bundle) with eggplant plugin
+- Hono (HTTP server, used as Vite middleware)
 - React 19 (`renderToPipeableStream` for streaming SSR, `use()` for Suspense)
 - pg (raw Pool for pg_notify, Client for LISTEN)
 - ws (WebSocket server for live updates)
-- Vite (client bundle)

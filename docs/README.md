@@ -1,6 +1,6 @@
-# Viewpoint Documentation
+# Eggplant Documentation
 
-Viewpoint is a declarative web framework where a single file defines routes, data views, and shape functions that transform relational tuples into nested JSON --- then renders them as streaming SSR React pages with automatic live updates.
+Eggplant is a declarative web framework where a single file defines routes, data views, and shape functions that transform relational tuples into nested JSON --- then renders them as streaming SSR React pages with automatic live updates.
 
 Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
@@ -14,7 +14,7 @@ The framework handles parsing the datalog, compiling to Prisma queries, executin
 
 ```bash
 npm install --ignore-scripts   # Node 23 needs --ignore-scripts for Prisma 7
-npm run dev                    # starts server on :3000 (uses mock data without DATABASE_URL)
+npm run dev                    # runs vite dev server on :3000 (uses mock data without DATABASE_URL)
 ```
 
 With a real database:
@@ -48,39 +48,43 @@ Every route is accessible multiple ways:
 ## Project Structure
 
 ```
-src/
-  schema.ts        - Prisma schema parser, extracts models/fields/relations
-  viewParser.ts    - Parses datalog tagged templates into structured clauses
-  queryPlanner.ts  - Compiles parsed views into ordered Prisma query plans
-  autoShape.ts     - Automatic nesting of flat tuples into hierarchical JSON
-  codegen.ts       - Generates TypeScript tuple and auto-shape interfaces
-  index.ts         - Core exports: routes(), compileRoutes(), matchRoute(), executeRoute()
-  server.ts        - Hono HTTP server with JSON API, SSR, and mutation endpoints
-  cache.ts         - Tuple cache with table-based reverse index
-  diff.ts          - PK-based tuple diffing (add/remove/change)
-  mutations.ts     - mutate() declaration helper and executeMutation() runtime
-  listener.ts      - PgListener for Postgres LISTEN/NOTIFY
-  ws.ts            - WebSocket server for live update broadcast
-  routes.ts        - Browser-safe route matching (no Node.js deps)
-  react/
-    render.ts      - SSR rendering pipeline (renderToPipeableStream)
-    Frame.tsx      - Frame component (Suspense-based route embedding)
-    Shell.tsx      - HTML document shell with hydration data injection
-    context.ts     - FrameContext for sub-route resolution during SSR
-    pages.ts       - Route pattern to page component resolver
-    hydrate.ts     - Client-side hydration with live updates
-    tupleStore.ts  - Client-side tuple store with optimistic update support
-    useLiveData.ts - React hook for TupleStore + WebSocket subscription
-    useMutations.ts - React hook for typed mutation calls
+framework/
+  runtime/                - User-importable code (aliased as eggplant, eggplant/react, eggplant/mutations)
+    autoShape.ts          - Automatic nesting of flat tuples into hierarchical JSON
+    mutations.ts          - mutate() declaration helper and executeMutation() runtime
+    routes.ts             - Browser-safe route matching (no Node.js deps)
+    react/
+      Frame.tsx           - Frame component (Suspense-based route embedding)
+      context.ts          - FrameContext for sub-route resolution during SSR
+      hydrate.ts          - Client-side hydration with live updates
+      tupleStore.ts       - Client-side tuple store with optimistic update support
+      useLiveData.ts      - React hook for TupleStore + WebSocket subscription
+      useMutations.ts     - React hook for typed mutation calls
+  build/                  - Codegen, schema parser, view parser, query planner
+    schema.ts             - Prisma schema parser, extracts models/fields/relations
+    viewParser.ts         - Parses datalog tagged templates into structured clauses
+    queryPlanner.ts       - Compiles parsed views into ordered Prisma query plans
+    codegen.ts            - Generates TypeScript tuple and auto-shape interfaces
+  plugin/                 - Vite plugin, Hono server, SSR, cache, listener, ws
+    server.ts             - Hono HTTP server with JSON API, SSR, and mutation endpoints
+    cache.ts              - Tuple cache with table-based reverse index
+    diff.ts               - PK-based tuple diffing (add/remove/change)
+    listener.ts           - PgListener for Postgres LISTEN/NOTIFY
+    ws.ts                 - WebSocket server for live update broadcast
+    react/
+      render.ts           - SSR rendering pipeline (renderToPipeableStream)
+      Shell.tsx           - HTML document shell with hydration data injection
+      pages.ts            - Route pattern to page component resolver
 
-example/
-  schema.prisma    - Example Prisma schema (Workspace, Channel, User, Message, Membership)
-  routes.ts        - Example routes file with four routes
-  server.ts        - Example server entry point with live updates
-  client.ts        - Client entry registering page modules
-  vite.config.ts   - Vite config for client bundle
-  db.ts            - Prisma client + pg Pool setup
-  pages/           - Page components for each route
+routes.ts                 - Route definitions
+schema.prisma             - Prisma schema (Workspace, Channel, User, Message, Membership)
+routes/                   - Page components for each route
+generated/
+  eggplant.types.ts       - Generated TypeScript types
+vite.config.ts            - Vite config using the eggplant Vite plugin
+db.ts                     - Prisma client + pg Pool setup
+seed.ts                   - Database seed script
+styles.css                - Styles
 ```
 
 ## How It Fits Together
@@ -92,7 +96,7 @@ routes.ts (datalog views) --> View Parser --> Query Planner --> Prisma findMany 
                                        |                            |
                                  generated types             flat tuples (per clause)
                                        |                            |
-                                 pages/*.tsx                  autoShape (nesting tree)
+                                 routes/*.tsx                 autoShape (nesting tree)
                                 (typed props)                       |
                                        |                     nested JSON data
                                        |                            |

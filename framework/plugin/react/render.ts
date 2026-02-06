@@ -5,13 +5,13 @@
 import React from 'react'
 import { renderToPipeableStream } from 'react-dom/server'
 import { Writable, PassThrough } from 'stream'
-import { RouteDef, matchRoute, executeTuples } from '../index'
-import { Schema } from '../schema'
-import { FrameContext, FrameContextValue } from './context'
+import { RouteDef } from '../../runtime/routes'
+import type { Schema } from '../../build/schema'
+import { FrameContext, FrameContextValue } from '../../runtime/react/context'
 import { resolvePageModule } from './pages'
 import { Shell } from './Shell'
 
-import type { ClientNestingTree, ClauseMeta } from '../autoShape'
+import type { ClientNestingTree, ClauseMeta } from '../../runtime/autoShape'
 
 export interface RenderOptions {
   route: RouteDef

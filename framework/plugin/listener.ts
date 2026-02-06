@@ -1,14 +1,16 @@
 // Postgres LISTEN + cache revalidation with row-level filtering.
 //
-// Listens on viewpoint_<table> channels. When a notification arrives,
+// Listens on eggplant_<table> channels. When a notification arrives,
 // checks which cached views reference that table, filters by row-level
 // param/constant bindings, re-queries matching views, diffs, and calls onDiff.
 
 import { Client as PgClient } from 'pg'
 import { TupleCache, CachedView, ResolvedClauseBindings } from './cache'
 import { diffTuples, TupleDiff, hasDiffChanges } from './diff'
-import { RouteDef, executeTuples, autoShape } from './index'
-import { Schema } from './schema'
+import { RouteDef } from '../runtime/routes'
+import { autoShape } from '../runtime/autoShape'
+import { executeTuples } from './execute'
+import type { Schema } from '../build/schema'
 
 export interface ListenerOptions {
   connectionString: string
@@ -39,7 +41,7 @@ export class PgListener {
     })
 
     for (const table of tables) {
-      const channel = `viewpoint_${table.toLowerCase()}`
+      const channel = `eggplant_${table.toLowerCase()}`
       if (!this.channels.has(channel)) {
         await this.client.query(`LISTEN ${JSON.stringify(channel)}`)
         this.channels.add(channel)

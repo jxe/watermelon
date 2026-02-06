@@ -1,14 +1,14 @@
 # Mutations
 
-Mutations in Viewpoint are **isomorphic** --- the same declaration works server-side (direct Prisma call + change notification) and client-side (POST to auto-registered endpoint). Mutations are co-located with page components and are directly callable functions.
+Mutations in Eggplant are **isomorphic** --- the same declaration works server-side (direct Prisma call + change notification) and client-side (POST to auto-registered endpoint). Mutations are co-located with page components and are directly callable functions.
 
 ## Declaring Mutations
 
 Export a `mutations` object from your page file alongside `shape` and the default component:
 
 ```typescript
-// pages/channel.$channelId.tsx
-import { mutate, type RouteProps } from '../generated/views.types'
+// routes/channel.$channelId.tsx
+import { mutate, type RouteProps } from '../generated/eggplant.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -40,7 +40,7 @@ mutate(table, operation, argsFn)
 The `mutate` export from your generated types file is pre-bound to your Prisma TypeMap:
 
 ```typescript
-import { mutate } from '../generated/views.types'
+import { mutate } from '../generated/eggplant.types'
 
 // TypeScript enforces that the return value matches Prisma.MessageCreateArgs
 export const mutations = {
@@ -94,7 +94,7 @@ The endpoint:
 1. Deserializes the request body as the mutation's input type
 2. Calls `argsFn(params, input)` to build Prisma args
 3. Executes `prisma.message.create(args)`
-4. Sends `pg_notify('viewpoint_message', payload)` with the affected row data
+4. Sends `pg_notify('eggplant_message', payload)` with the affected row data
 5. Returns the result as JSON
 
 ### Client-Side
@@ -128,7 +128,7 @@ See [Optimistic Updates](./optimistic-updates.md) for the full details on reconc
 
 After a mutation executes on the server:
 
-1. **pg_notify** sends a notification on `viewpoint_<table>` with the affected row data
+1. **pg_notify** sends a notification on `eggplant_<table>` with the affected row data
 2. **PgListener** receives the notification and checks which cached views might be affected
 3. Affected views are re-queried and diffed against the cache
 4. **WebSocket** broadcasts the updated tuples to subscribed clients
@@ -185,19 +185,17 @@ const handleSubmit = async (e: React.FormEvent) => {
 
 ## Codegen
 
-To get the typed `mutate` function, run codegen with the `--prisma` and `--framework` flags:
+To get the typed `mutate` function, run codegen:
 
 ```bash
-npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts \
-  --prisma ../generated/prisma/client \
-  --framework ../../src
+npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts
 ```
 
 This generates:
 
 ```typescript
-import { createMutate } from '../../src'
-import type { Prisma } from '../generated/prisma/client'
+import { createMutate } from 'eggplant/mutations'
+import type { Prisma } from './prisma/client'
 
 export const mutate = createMutate<Prisma.TypeMap>()
 ```

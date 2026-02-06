@@ -1,0 +1,205 @@
+// Eggplant Vite plugin.
+// Usage in vite.config.ts:
+//   import eggplant from './framework/plugin'
+//   export default defineConfig({ plugins: [eggplant({ routes: './routes.ts', schema: './schema.prisma', routesDir: './routes' })] })
+
+import * as fs from 'fs'
+import * as path from 'path'
+import type { Plugin, ViteDevServer } from 'vite'
+import react from '@vitejs/plugin-react'
+import { parseSchema } from '../build/schema'
+import { generate } from '../build/codegen'
+import { createServer } from './server'
+import { TupleCache } from './cache'
+import type { RouteDef } from '../runtime/routes'
+
+export interface EggplantOptions {
+  /** Path to routes.ts (relative to project root) */
+  routes: string
+  /** Path to schema.prisma (relative to project root) */
+  schema: string
+  /** Path to the routes/pages directory (relative to project root) */
+  routesDir: string
+  /** Path to generated output dir (relative to project root). Defaults to './generated' */
+  generatedDir?: string
+}
+
+const VIRTUAL_CLIENT_ID = 'virtual:eggplant-client'
+const RESOLVED_VIRTUAL_CLIENT_ID = '\0' + VIRTUAL_CLIENT_ID
+
+export default function eggplant(opts: EggplantOptions): Plugin[] {
+  const generatedDir = opts.generatedDir ?? './generated'
+  let root: string
+  let routeDefs: RouteDef[]
+
+  const eggplantPlugin: Plugin = {
+    name: 'eggplant',
+    enforce: 'pre',
+
+    config(_config, _env) {
+      return {
+        resolve: {
+          alias: {
+            'eggplant/react': path.resolve(__dirname, '../runtime/react/index.ts'),
+            'eggplant/mutations': path.resolve(__dirname, '../runtime/mutations.ts'),
+            'eggplant/hydrate': path.resolve(__dirname, '../runtime/react/hydrate.ts'),
+            'eggplant': path.resolve(__dirname, '../runtime/index.ts'),
+          },
+        },
+      }
+    },
+
+    resolveId(id) {
+      if (id === VIRTUAL_CLIENT_ID) {
+        return RESOLVED_VIRTUAL_CLIENT_ID
+      }
+    },
+
+    load(id) {
+      if (id === RESOLVED_VIRTUAL_CLIENT_ID) {
+        // Generate the client entry module dynamically from route config
+        if (!routeDefs) return 'console.warn("eggplant: routes not loaded yet")'
+
+        const imports: string[] = []
+        const entries: string[] = []
+
+        for (const route of routeDefs) {
+          const filename = route.page ?? patternToFilename(route.pattern)
+          // Use relative path from project root
+          const importPath = `./${opts.routesDir}/${filename}`
+          entries.push(`  '${route.pattern}': () => import('${importPath}')`)
+        }
+
+        return [
+          `window.__EGGPLANT_PAGES__ = {`,
+          entries.join(',\n'),
+          `}`,
+          ``,
+          `import('eggplant/hydrate')`,
+        ].join('\n')
+      }
+    },
+
+    async configureServer(server: ViteDevServer) {
+      root = server.config.root
+
+      const routesPath = path.resolve(root, opts.routes)
+      const schemaPath = path.resolve(root, opts.schema)
+      const routesDir = path.resolve(root, opts.routesDir)
+
+      // Run codegen first
+      const outputPath = path.resolve(root, generatedDir, 'eggplant.types.ts')
+      try {
+        await generate(routesPath, schemaPath, outputPath)
+      } catch (err) {
+        console.error('eggplant: codegen failed:', err)
+      }
+
+      // Load routes
+      const routesModule = await server.ssrLoadModule(routesPath)
+      routeDefs = routesModule.default as RouteDef[]
+
+      // Parse schema
+      const schemaSource = fs.readFileSync(schemaPath, 'utf-8')
+      const schema = parseSchema(schemaSource)
+
+      // Load db module (user's db.ts)
+      let prisma: any = null
+      let pool: any = null
+      const dbPath = path.resolve(root, 'db.ts')
+      if (fs.existsSync(dbPath)) {
+        try {
+          const dbModule = await server.ssrLoadModule(dbPath)
+          prisma = dbModule.prisma
+          pool = dbModule.pool
+        } catch (err) {
+          console.warn('eggplant: could not load db.ts, running without database:', err)
+        }
+      }
+
+      const cache = new TupleCache()
+
+      const { app, wsServer } = createServer({
+        routes: routeDefs,
+        schema,
+        prisma,
+        pagesDir: routesDir,
+        pool,
+        cache,
+        connectionString: process.env.DATABASE_URL,
+        clientScript: `/@id/${VIRTUAL_CLIENT_ID}`,
+      })
+
+      // Use Hono as middleware in Vite's dev server
+      server.middlewares.use(async (req, res, next) => {
+        // Let Vite handle its own requests (HMR, static files, etc.)
+        if (req.url?.startsWith('/@') || req.url?.startsWith('/node_modules')) {
+          return next()
+        }
+
+        try {
+          const response = await app.fetch(
+            new Request(`http://localhost${req.url}`, {
+              method: req.method,
+              headers: req.headers as any,
+              body: req.method !== 'GET' && req.method !== 'HEAD'
+                ? await new Promise<string>((resolve) => {
+                    let body = ''
+                    req.on('data', (chunk: Buffer) => { body += chunk.toString() })
+                    req.on('end', () => resolve(body))
+                  })
+                : undefined,
+            }),
+          )
+
+          // If Hono returned 404, let Vite handle it
+          if (response.status === 404) {
+            return next()
+          }
+
+          res.statusCode = response.status
+          response.headers.forEach((value, key) => {
+            res.setHeader(key, value)
+          })
+
+          const body = await response.text()
+          res.end(body)
+        } catch {
+          next()
+        }
+      })
+
+      // Handle WebSocket upgrades
+      if (wsServer) {
+        server.httpServer?.on('upgrade', (req: any, socket: any, head: any) => {
+          if (req.url?.startsWith('/ws')) {
+            wsServer.handleUpgrade(req, socket, head)
+          }
+        })
+      }
+
+      // Watch for route/schema changes and re-run codegen
+      server.watcher.add([routesPath, schemaPath])
+      server.watcher.on('change', async (file) => {
+        if (file === routesPath || file === schemaPath) {
+          console.log('eggplant: routes or schema changed, regenerating types...')
+          try {
+            await generate(routesPath, schemaPath, outputPath)
+          } catch (err) {
+            console.error('eggplant: codegen failed:', err)
+          }
+        }
+      })
+    },
+  }
+
+  return [react(), eggplantPlugin]
+}
+
+function patternToFilename(pattern: string): string {
+  return pattern
+    .split('/')
+    .filter(Boolean)
+    .map(seg => seg.startsWith(':') ? `$${seg.slice(1)}` : seg)
+    .join('.')
+}

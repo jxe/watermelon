@@ -6,14 +6,16 @@ import * as pathMod from 'path'
 import { Hono } from 'hono'
 import { stream } from 'hono/streaming'
 import type { Pool } from 'pg'
-import { RouteDef, matchRoute, executeRoute, executeTuples, compileRoutes, autoShape } from './index'
-import { Schema } from './schema'
+import { RouteDef, matchRoute } from '../runtime/routes'
+import { autoShape } from '../runtime/autoShape'
+import { executeMutation, MutationDescriptor } from '../runtime/mutations'
+import type { Schema } from '../build/schema'
+import { compileRoutes, executeTuples } from './execute'
 import { renderRoute } from './react/render'
 import { resolvePageModule } from './react/pages'
 import { TupleCache, ResolvedClauseBindings } from './cache'
-import { executeMutation, MutationDescriptor } from './mutations'
 import { PgListener } from './listener'
-import { ViewpointWsServer } from './ws'
+import { EggplantWsServer } from './ws'
 import { TupleDiff } from './diff'
 
 export interface ServerOptions {
@@ -32,7 +34,7 @@ export interface ServerOptions {
 export interface ServerResult {
   app: Hono
   listener?: PgListener
-  wsServer?: ViewpointWsServer
+  wsServer?: EggplantWsServer
   cache?: TupleCache
 }
 
@@ -44,7 +46,7 @@ export function createServer(opts: ServerOptions): ServerResult {
 
   const app = new Hono()
 
-  const wsServer = cache ? new ViewpointWsServer() : undefined
+  const wsServer = cache ? new EggplantWsServer() : undefined
   const result: ServerResult = { app, cache, wsServer }
 
   // Build resolved bindings for a route + params (for row-level cache filtering)

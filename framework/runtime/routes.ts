@@ -1,8 +1,8 @@
 // Core route types and matching — no Node.js or server-only dependencies.
 // This module is safe to import from both server and client code.
 
-import type { ParsedView } from './viewParser'
-import type { QueryPlan } from './queryPlanner'
+import type { ParsedView } from '../build/viewParser'
+import type { QueryPlan } from '../build/queryPlanner'
 import type { NestingTree, ClientNestingTree, ClauseMeta } from './autoShape'
 
 export interface DataDef {

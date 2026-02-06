@@ -1,13 +1,12 @@
 {
-  "name": "viewpoint",
+  "name": "eggplant",
   "version": "1.0.0",
-  "description": "A declarative web framework: datalog views + TypeScript shape functions",
-  "main": "dist/src/index.js",
+  "description": "A declarative web framework: datalog views + auto-shaped data + streaming SSR",
   "scripts": {
-    "dev": "npx tsx example/server.ts",
+    "dev": "vite",
+    "generate": "npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "npx tsx example/seed.ts",
-    "generate": "npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts --prisma ../prisma/client --framework ../../src/mutations",
+    "db:seed": "npx tsx seed.ts",
     "test": "npx tsx test/test.ts"
   },
   "keywords": [],

@@ -3,7 +3,7 @@
 
 import { createContext } from 'react'
 import type { RouteDef } from '../routes'
-import type { Schema } from '../schema'
+import type { Schema } from '../../build/schema'
 
 export interface FrameContextValue {
   routes: RouteDef[]

@@ -5,7 +5,7 @@
 Routes are defined using the `routes()` function, which takes a map of URL patterns to route entries:
 
 ```typescript
-import { routes } from 'viewpoint'
+import { routes } from 'eggplant'
 
 export default routes({
   '/workspace/:workspaceId': {
@@ -225,59 +225,27 @@ The underlying flat tuple arrays (with auto-generated variable names) are still 
 
 ## Server Setup
 
-The server is created with `createServer()`:
+The server is handled automatically by the Eggplant Vite plugin. There is no need to create a server manually --- the plugin configures the Hono HTTP server, WebSocket server, PgListener, and cache internally.
+
+To get started, configure your `vite.config.ts` to use the Eggplant plugin:
 
 ```typescript
-import { parseSchema } from 'viewpoint'
-import { createServer } from 'viewpoint/server'
-import { Pool } from 'pg'
-import routes from './routes'
+// vite.config.ts
+import { defineConfig } from 'vite'
+import eggplant from 'eggplant/plugin'
 
-const schema = parseSchema(fs.readFileSync('schema.prisma', 'utf-8'))
-const pool = new Pool({ connectionString: process.env.DATABASE_URL })
-
-const { app, wsServer, listener, cache } = createServer({
-  routes,                 // RouteDef[] from routes()
-  schema,                 // parsed Prisma schema
-  prisma,                 // Prisma client instance
-  pagesDir: path.join(__dirname, 'pages'),
-  pool,                   // pg Pool for mutations (optional)
-  connectionString: process.env.DATABASE_URL,  // for PgListener (optional)
+export default defineConfig({
+  plugins: [eggplant()],
 })
-
-const server = serve({ fetch: app.fetch, port: 3000 })
-
-// Enable WebSocket upgrades for live updates
-server.on('upgrade', (req, socket, head) => {
-  wsServer?.handleUpgrade(req, socket, head)
-})
-
-// Start listening for database changes
-await listener?.start()
 ```
 
-### Server Options
+Then run the dev server:
 
-| Option | Required | Description |
-|--------|----------|-------------|
-| `routes` | Yes | Route definitions from `routes()` |
-| `schema` | Yes | Parsed Prisma schema |
-| `prisma` | Yes | Prisma client instance |
-| `pagesDir` | Yes | Path to page component files |
-| `pool` | No | pg Pool for `pg_notify` in mutations |
-| `connectionString` | No | Postgres connection string for PgListener |
-| `cache` | No | Custom TupleCache instance |
+```bash
+npm run dev    # runs vite
+```
 
-### Server Result
-
-| Property | Description |
-|----------|-------------|
-| `app` | Hono application instance |
-| `wsServer` | WebSocket server (if `connectionString` provided) |
-| `listener` | PgListener instance (if `connectionString` provided) |
-| `cache` | TupleCache instance |
-
-`createServer` calls `compileRoutes()` at startup, which builds query plans for every route. This means schema or view errors surface immediately at startup rather than at request time.
+The plugin reads your `routes.ts` and `schema.prisma` from the project root, compiles query plans for every route at startup, and serves both SSR HTML and JSON API endpoints automatically. Schema or view errors surface immediately at startup rather than at request time.
 
 ## Full Example
 

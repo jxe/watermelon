@@ -1,6 +1,6 @@
 import React from 'react'
-import { Frame } from '../../src/react/Frame'
-import type { RouteProps } from '../generated/views.types'
+import { Frame } from 'eggplant/react'
+import type { RouteProps } from '../generated/eggplant.types'
 
 export default function MessageDetail({ channel, message }: RouteProps['/channel/:channelId/message/:messageId']) {
   const authorName = message?.author?.name ?? 'Unknown'
