@@ -7,55 +7,48 @@ generator client {
   output   = "../generated/prisma"
 }
 
+model Workspace {
+  id         String       @id @default(uuid())
+  name       String
+  channels   Channel[]
+  members    Membership[]
+}
+
+model Channel {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  name        String
+  topic       String?
+  messages    Message[]
+}
+
 model User {
+  id          String       @id @default(uuid())
+  name        String
+  avatar      String?
+  status      String?
+  messages    Message[]
+  memberships Membership[]
+}
+
+model Message {
   id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  avatar    String?
-  posts     Post[]
-  rsvps     Rsvp[]
-  comments  Comment[]
-}
-
-model Community {
-  id     String  @id @default(uuid())
-  name   String
-  events Event[]
-}
-
-model Event {
-  id          String   @id @default(uuid())
-  communityId String
-  community   Community @relation(fields: [communityId], references: [id])
-  title       String
-  startTime   DateTime
-  rsvpOpen    Boolean  @default(true)
-  rsvps       Rsvp[]
-}
-
-model Rsvp {
-  id      String @id @default(uuid())
-  eventId String
-  event   Event  @relation(fields: [eventId], references: [id])
-  userId  String
-  user    User   @relation(fields: [userId], references: [id])
-}
-
-model Post {
-  id        String   @id @default(uuid())
+  channelId String
+  channel   Channel  @relation(fields: [channelId], references: [id])
   authorId  String
   author    User     @relation(fields: [authorId], references: [id])
-  title     String
   body      String
-  published Boolean  @default(false)
-  comments  Comment[]
+  createdAt DateTime @default(now())
 }
 
-model Comment {
-  id       String @id @default(uuid())
-  postId   String
-  post     Post   @relation(fields: [postId], references: [id])
-  authorId String
-  author   User   @relation(fields: [authorId], references: [id])
-  body     String
+model Membership {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  role        String    @default("member")
+
+  @@unique([workspaceId, userId])
 }

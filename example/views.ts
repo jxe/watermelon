@@ -1,133 +1,183 @@
-// views.ts — the single file that defines all routes, their data views,
-// and their shape functions. This IS the routing file.
+// views.ts — all routes for the Slack-like messaging app.
+// Each route defines a datalog view (what data to fetch) and a shape function
+// (how to transform flat tuples into the nested structure the UI needs).
 
 import { view, router, RouteConfig } from '../src'
 
-// Shape return types — these flow through to page components via ShapeOf<>
-interface EventItem {
+// ── Shape types ─────────────────────────────────────────────────
+
+interface ChannelListItem {
   id: string
-  title: string
-  startTime: string
-  rsvpOpen: boolean
-  rsvpCount: number
-  attendees: { name: string }[]
+  name: string
+  topic: string | null
 }
 
-interface CommunityEventsShape {
-  communityName: string
-  upcoming: EventItem[]
-  past: EventItem[]
+interface MemberItem {
+  userId: string
+  name: string
+  avatar: string | null
+  role: string
 }
 
-interface CommentItem {
+interface WorkspaceShape {
+  workspaceName: string
+  channels: ChannelListItem[]
+  members: MemberItem[]
+}
+
+interface MessageItem {
   id: string
   body: string
-  author: { name: string; avatar: string | null }
+  createdAt: Date
+  authorId: string
+  authorName: string
+  authorAvatar: string | null
 }
 
-interface PostItem {
+interface ChannelShape {
+  channelName: string
+  topic: string | null
+  messages: MessageItem[]
+}
+
+interface UserChannelItem {
   id: string
-  title: string
+  name: string
+  workspaceId: string
+  workspaceName: string
+}
+
+interface UserShape {
+  name: string
+  avatar: string | null
+  status: string | null
+  channels: UserChannelItem[]
+}
+
+interface MessageDetailShape {
+  channelName: string
   body: string
-  commentCount: number
-  comments: CommentItem[]
+  createdAt: Date
+  authorName: string
+  authorAvatar: string | null
+  authorId: string
 }
 
-interface UserPostsShape {
-  user: { name: string; email: string }
-  posts: PostItem[]
-}
+// ── Routes ──────────────────────────────────────────────────────
 
-// Define routes with `satisfies` to preserve literal types for ShapeOf<>
 const routes = {
 
-  '/community/:communityId/events': {
+  // Workspace: sidebar with channels + member list
+  '/workspace/:workspaceId': {
     view: view`
-      community(id: $communityId, name: ?communityName)
-      event(communityId: $communityId, id: ?eventId, title: ?eventTitle, startTime: ?startTime, rsvpOpen: ?rsvpOpen)
-      rsvp(eventId: ?eventId, userId: ?rsvpUserId)
-      rsvpUser: user(id: ?rsvpUserId, name: ?rsvpUserName)
+      workspace(id: $workspaceId, name: ?workspaceName)
+      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName, topic: ?channelTopic)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
+      member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
     `,
-    shape: (tuples: any): CommunityEventsShape => {
-      const now = new Date()
-
-      const events: EventItem[] = tuples.event.map((e: any) => {
-        const rsvps = tuples.rsvp
-          .filter((r: any) => r.eventId === e.eventId)
-          .map((r: any) => {
-            const u = tuples.rsvpUser.find((u: any) => u.rsvpUserId === r.rsvpUserId)
-            return { name: u?.rsvpUserName ?? 'Unknown' }
-          })
-
+    shape: (tuples: any): WorkspaceShape => {
+      const members: MemberItem[] = tuples.membership.map((m: any) => {
+        const u = tuples.member.find((u: any) => u.memberId === m.memberId)
         return {
-          id: e.eventId,
-          title: e.eventTitle,
-          startTime: e.startTime,
-          rsvpOpen: e.rsvpOpen,
-          rsvpCount: rsvps.length,
-          attendees: rsvps,
+          userId: m.memberId,
+          name: u?.memberName ?? 'Unknown',
+          avatar: u?.memberAvatar ?? null,
+          role: m.memberRole,
         }
       })
 
       return {
-        communityName: tuples.community[0]?.communityName ?? '',
-        upcoming: events
-          .filter(e => new Date(e.startTime) > now)
-          .sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime)),
-        past: events
-          .filter(e => new Date(e.startTime) <= now)
-          .sort((a, b) => +new Date(b.startTime) - +new Date(a.startTime)),
+        workspaceName: tuples.workspace[0]?.workspaceName ?? '',
+        channels: tuples.channel.map((c: any) => ({
+          id: c.channelId,
+          name: c.channelName,
+          topic: c.channelTopic ?? null,
+        })),
+        members,
       }
     },
   },
 
-  '/user/:userId/posts': {
+  // Channel chat: message list with authors
+  '/channel/:channelId': {
     view: view`
-      user(id: $userId, name: ?userName, email: ?userEmail)
-      post(authorId: $userId, id: ?postId, title: ?postTitle, body: ?postBody, published: true)
-      comment(postId: ?postId, id: ?commentId, body: ?commentBody, authorId: ?commentAuthorId)
-      commenter: user(id: ?commentAuthorId, name: ?commenterName, avatar: ?commenterAvatar)
+      channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
+      message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
+      author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
     `,
-    shape: (tuples: any): UserPostsShape => {
-      const posts: PostItem[] = tuples.post.map((p: any) => {
-        const comments: CommentItem[] = tuples.comment
-          .filter((c: any) => c.postId === p.postId)
-          .map((c: any) => {
-            const author = tuples.commenter.find(
-              (u: any) => u.commentAuthorId === c.commentAuthorId
-            )
-            return {
-              id: c.commentId,
-              body: c.commentBody,
-              author: {
-                name: author?.commenterName ?? 'Unknown',
-                avatar: author?.commenterAvatar ?? null,
-              },
-            }
-          })
+    shape: (tuples: any): ChannelShape => {
+      const messages: MessageItem[] = tuples.message
+        .map((m: any) => {
+          const author = tuples.author.find((a: any) => a.messageAuthorId === m.messageAuthorId)
+          return {
+            id: m.messageId,
+            body: m.messageBody,
+            createdAt: m.messageCreatedAt,
+            authorId: m.messageAuthorId,
+            authorName: author?.authorName ?? 'Unknown',
+            authorAvatar: author?.authorAvatar ?? null,
+          }
+        })
+        .sort((a: MessageItem, b: MessageItem) => +new Date(a.createdAt) - +new Date(b.createdAt))
 
+      return {
+        channelName: tuples.channel[0]?.channelName ?? '',
+        topic: tuples.channel[0]?.channelTopic ?? null,
+        messages,
+      }
+    },
+  },
+
+  // User profile: info + channels they're in
+  '/user/:userId': {
+    view: view`
+      user(id: $userId, name: ?userName, avatar: ?userAvatar, status: ?userStatus)
+      membership(userId: $userId, workspaceId: ?memberWorkspaceId)
+      workspace: workspace(id: ?memberWorkspaceId, name: ?workspaceName)
+      channel(workspaceId: ?memberWorkspaceId, id: ?channelId, name: ?channelName)
+    `,
+    shape: (tuples: any): UserShape => {
+      const channels: UserChannelItem[] = tuples.channel.map((c: any) => {
+        const ws = tuples.workspace.find((w: any) => w.memberWorkspaceId === c.memberWorkspaceId)
         return {
-          id: p.postId,
-          title: p.postTitle,
-          body: p.postBody,
-          commentCount: comments.length,
-          comments,
+          id: c.channelId,
+          name: c.channelName,
+          workspaceId: c.memberWorkspaceId,
+          workspaceName: ws?.workspaceName ?? '',
         }
       })
 
       return {
-        user: {
-          name: tuples.user[0]?.userName ?? '',
-          email: tuples.user[0]?.userEmail ?? '',
-        },
-        posts,
+        name: tuples.user[0]?.userName ?? '',
+        avatar: tuples.user[0]?.userAvatar ?? null,
+        status: tuples.user[0]?.userStatus ?? null,
+        channels,
+      }
+    },
+  },
+
+  // Single message detail (for modal overlay)
+  '/channel/:channelId/message/:messageId': {
+    view: view`
+      channel(id: $channelId, name: ?channelName)
+      message(id: $messageId, channelId: $channelId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
+      author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+    `,
+    shape: (tuples: any): MessageDetailShape => {
+      const msg = tuples.message[0]
+      const author = tuples.author[0]
+      return {
+        channelName: tuples.channel[0]?.channelName ?? '',
+        body: msg?.messageBody ?? '',
+        createdAt: msg?.messageCreatedAt ?? new Date(),
+        authorName: author?.authorName ?? 'Unknown',
+        authorAvatar: author?.authorAvatar ?? null,
+        authorId: msg?.messageAuthorId ?? '',
       }
     },
   },
 
 } satisfies Record<string, RouteConfig>
 
-// Export the type for page components to use with ShapeOf<Routes, '/pattern'>
 export type Routes = typeof routes
-
 export default router(routes)

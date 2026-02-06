@@ -52,47 +52,44 @@ for (const route of views) {
 }
 
 // ── Mock Prisma client ───────────────────────────────────────────
-const mockData = {
-  community: [
-    { id: 'comm-1', name: 'AI Safety Berlin' },
+const mockData: Record<string, any[]> = {
+  workspace: [
+    { id: 'ws1', name: 'Acme Engineering' },
   ],
-  event: [
-    { id: 'evt-1', communityId: 'comm-1', title: 'Alignment Workshop', startTime: new Date('2026-03-15'), rsvpOpen: true },
-    { id: 'evt-2', communityId: 'comm-1', title: 'Past Meetup', startTime: new Date('2025-01-10'), rsvpOpen: false },
-    { id: 'evt-3', communityId: 'comm-1', title: 'Reading Group', startTime: new Date('2026-04-01'), rsvpOpen: true },
-  ],
-  rsvp: [
-    { id: 'rsvp-1', eventId: 'evt-1', userId: 'user-1' },
-    { id: 'rsvp-2', eventId: 'evt-1', userId: 'user-2' },
-    { id: 'rsvp-3', eventId: 'evt-2', userId: 'user-1' },
-    { id: 'rsvp-4', eventId: 'evt-3', userId: 'user-3' },
+  channel: [
+    { id: 'ch-general', workspaceId: 'ws1', name: 'general', topic: 'Company-wide announcements' },
+    { id: 'ch-engineering', workspaceId: 'ws1', name: 'engineering', topic: 'Technical discussions' },
+    { id: 'ch-random', workspaceId: 'ws1', name: 'random', topic: null },
   ],
   user: [
-    { id: 'user-1', name: 'Alice', email: 'alice@example.com', avatar: 'alice.png' },
-    { id: 'user-2', name: 'Bob', email: 'bob@example.com', avatar: 'bob.png' },
-    { id: 'user-3', name: 'Charlie', email: 'charlie@example.com', avatar: null },
+    { id: 'u1', name: 'Alice Chen', avatar: 'AC', status: 'Building something cool' },
+    { id: 'u2', name: 'Bob Martinez', avatar: 'BM', status: 'In a meeting' },
+    { id: 'u3', name: 'Carol Singh', avatar: 'CS', status: null },
+    { id: 'u4', name: 'Dan Kim', avatar: 'DK', status: 'On vacation' },
   ],
-  post: [
-    { id: 'post-1', authorId: 'user-1', title: 'On Alignment', body: 'Some thoughts...', published: true },
-    { id: 'post-2', authorId: 'user-1', title: 'Draft Post', body: 'Not ready', published: false },
-    { id: 'post-3', authorId: 'user-1', title: 'Value Theory', body: 'More thoughts...', published: true },
+  membership: [
+    { id: 'mem1', workspaceId: 'ws1', userId: 'u1', role: 'admin' },
+    { id: 'mem2', workspaceId: 'ws1', userId: 'u2', role: 'member' },
+    { id: 'mem3', workspaceId: 'ws1', userId: 'u3', role: 'member' },
+    { id: 'mem4', workspaceId: 'ws1', userId: 'u4', role: 'member' },
   ],
-  comment: [
-    { id: 'cmt-1', postId: 'post-1', authorId: 'user-2', body: 'Great post!' },
-    { id: 'cmt-2', postId: 'post-1', authorId: 'user-3', body: 'Interesting take.' },
-    { id: 'cmt-3', postId: 'post-3', authorId: 'user-2', body: 'I agree.' },
+  message: [
+    { id: 'msg1', channelId: 'ch-general', authorId: 'u1', body: 'Hey everyone! Welcome to the new workspace.', createdAt: new Date('2026-02-03T09:00:00Z') },
+    { id: 'msg2', channelId: 'ch-general', authorId: 'u2', body: 'Thanks Alice! Excited to be here.', createdAt: new Date('2026-02-03T09:05:00Z') },
+    { id: 'msg3', channelId: 'ch-general', authorId: 'u3', body: 'Same! Looking forward to shipping.', createdAt: new Date('2026-02-03T09:12:00Z') },
+    { id: 'msg4', channelId: 'ch-engineering', authorId: 'u1', body: 'Just pushed a big refactor.', createdAt: new Date('2026-02-04T14:00:00Z') },
+    { id: 'msg5', channelId: 'ch-engineering', authorId: 'u2', body: "On it — I'll review after lunch.", createdAt: new Date('2026-02-04T14:10:00Z') },
   ],
 }
 
-// Build a mock Prisma client that filters based on where clauses
 function createMockPrisma(data: Record<string, any[]>) {
   const handler: Record<string, any> = {}
-  
+
   for (const [table, rows] of Object.entries(data)) {
     handler[table] = {
       findMany: async (args?: { where?: Record<string, any>; select?: Record<string, boolean> }) => {
         let result = [...rows]
-        
+
         if (args?.where) {
           result = result.filter(row => {
             for (const [col, val] of Object.entries(args.where!)) {
@@ -105,7 +102,7 @@ function createMockPrisma(data: Record<string, any[]>) {
             return true
           })
         }
-        
+
         if (args?.select) {
           result = result.map(row => {
             const filtered: Record<string, any> = {}
@@ -115,48 +112,84 @@ function createMockPrisma(data: Record<string, any[]>) {
             return filtered
           })
         }
-        
+
         return result
       },
     }
   }
-  
+
   return handler
 }
 
 const mockPrisma = createMockPrisma(mockData)
 
-// ── Test: community events ───────────────────────────────────────
-async function testCommunityEvents() {
-  console.log('\n=== Test: /community/comm-1/events ===')
-  
-  const match = matchRoute('/community/comm-1/events', views)
+// ── Test: workspace ──────────────────────────────────────────────
+async function testWorkspace() {
+  console.log('\n=== Test: /workspace/ws1 ===')
+
+  const match = matchRoute('/workspace/ws1', views)
   if (!match) {
     console.error('No route matched!')
     return
   }
-  
+
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
-  
+
   const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
 
-// ── Test: user posts ─────────────────────────────────────────────
-async function testUserPosts() {
-  console.log('\n=== Test: /user/user-1/posts ===')
-  
-  const match = matchRoute('/user/user-1/posts', views)
+// ── Test: channel chat ───────────────────────────────────────────
+async function testChannel() {
+  console.log('\n=== Test: /channel/ch-general ===')
+
+  const match = matchRoute('/channel/ch-general', views)
   if (!match) {
     console.error('No route matched!')
     return
   }
-  
+
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
-  
+
+  const result = await executeRoute(match.route, match.params, mockPrisma)
+  console.log(`  Result:`)
+  console.log(JSON.stringify(result, null, 2))
+}
+
+// ── Test: user profile ───────────────────────────────────────────
+async function testUser() {
+  console.log('\n=== Test: /user/u1 ===')
+
+  const match = matchRoute('/user/u1', views)
+  if (!match) {
+    console.error('No route matched!')
+    return
+  }
+
+  console.log(`  Matched: ${match.route.pattern}`)
+  console.log(`  Params: ${JSON.stringify(match.params)}`)
+
+  const result = await executeRoute(match.route, match.params, mockPrisma)
+  console.log(`  Result:`)
+  console.log(JSON.stringify(result, null, 2))
+}
+
+// ── Test: message detail ─────────────────────────────────────────
+async function testMessageDetail() {
+  console.log('\n=== Test: /channel/ch-general/message/msg1 ===')
+
+  const match = matchRoute('/channel/ch-general/message/msg1', views)
+  if (!match) {
+    console.error('No route matched!')
+    return
+  }
+
+  console.log(`  Matched: ${match.route.pattern}`)
+  console.log(`  Params: ${JSON.stringify(match.params)}`)
+
   const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
@@ -165,20 +198,22 @@ async function testUserPosts() {
 // ── Test: codegen ────────────────────────────────────────────────
 function testCodegen() {
   console.log('\n=== Generated Types ===')
-  
+
   const routeViewDefs: RouteViewDef[] = views.map(r => ({
     routePattern: r.pattern,
     view: r.view.parsed,
   }))
-  
+
   const types = generateAllTypes(routeViewDefs, schema)
   console.log(types)
 }
 
 // ── Run all ──────────────────────────────────────────────────────
 async function main() {
-  await testCommunityEvents()
-  await testUserPosts()
+  await testWorkspace()
+  await testChannel()
+  await testUser()
+  await testMessageDetail()
   testCodegen()
 }
 
