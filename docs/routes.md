@@ -72,6 +72,16 @@ GET /workspace/ws-1
 Accept: application/json
 ```
 
+### Mutation Endpoints
+
+When a page module exports `mutations`, the server auto-registers POST endpoints:
+
+```
+POST /api/channel/:channelId/sendMessage
+```
+
+The mutation name becomes the final path segment. Request body is JSON, response is the mutation result. See [Mutations](./mutations.md) for details.
+
 ## View Syntax
 
 A view is a multiline string where each line is a **clause**. Each clause names a database table and specifies which columns to select or filter by.
@@ -185,19 +195,52 @@ The server is created with `createServer()`:
 ```typescript
 import { parseSchema } from 'viewpoint'
 import { createServer } from 'viewpoint/server'
+import { Pool } from 'pg'
 import routes from './routes'
 
 const schema = parseSchema(fs.readFileSync('schema.prisma', 'utf-8'))
+const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 
-const app = createServer({
-  routes,       // RouteDef[] from routes()
-  schema,       // parsed Prisma schema
-  prisma,       // Prisma client instance
+const { app, wsServer, listener, cache } = createServer({
+  routes,                 // RouteDef[] from routes()
+  schema,                 // parsed Prisma schema
+  prisma,                 // Prisma client instance
   pagesDir: path.join(__dirname, 'pages'),
+  pool,                   // pg Pool for mutations (optional)
+  connectionString: process.env.DATABASE_URL,  // for PgListener (optional)
 })
 
-serve({ fetch: app.fetch, port: 3000 })
+const server = serve({ fetch: app.fetch, port: 3000 })
+
+// Enable WebSocket upgrades for live updates
+server.on('upgrade', (req, socket, head) => {
+  wsServer?.handleUpgrade(req, socket, head)
+})
+
+// Start listening for database changes
+await listener?.start()
 ```
+
+### Server Options
+
+| Option | Required | Description |
+|--------|----------|-------------|
+| `routes` | Yes | Route definitions from `routes()` |
+| `schema` | Yes | Parsed Prisma schema |
+| `prisma` | Yes | Prisma client instance |
+| `pagesDir` | Yes | Path to page component files |
+| `pool` | No | pg Pool for `pg_notify` in mutations |
+| `connectionString` | No | Postgres connection string for PgListener |
+| `cache` | No | Custom TupleCache instance |
+
+### Server Result
+
+| Property | Description |
+|----------|-------------|
+| `app` | Hono application instance |
+| `wsServer` | WebSocket server (if `connectionString` provided) |
+| `listener` | PgListener instance (if `connectionString` provided) |
+| `cache` | TupleCache instance |
 
 `createServer` calls `compileRoutes()` at startup, which builds query plans for every route. This means schema or view errors surface immediately at startup rather than at request time.
 

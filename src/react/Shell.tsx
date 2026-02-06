@@ -2,11 +2,19 @@
 
 import React from 'react'
 
-export interface ShellProps {
-  children: React.ReactNode
+export interface RouteData {
+  pattern: string
+  params: Record<string, string>
+  data: any
 }
 
-export function Shell({ children }: ShellProps) {
+export interface ShellProps {
+  children: React.ReactNode
+  routeData?: RouteData
+  clientScript?: string  // path to Vite-built client bundle
+}
+
+export function Shell({ children, routeData, clientScript }: ShellProps) {
   return (
     <html>
       <head>
@@ -15,6 +23,14 @@ export function Shell({ children }: ShellProps) {
       </head>
       <body>
         <div id="root">{children}</div>
+        {routeData && (
+          <script dangerouslySetInnerHTML={{ __html:
+            `window.__VIEWPOINT__=${JSON.stringify(routeData)}`
+          }} />
+        )}
+        {clientScript && (
+          <script src={clientScript} type="module" />
+        )}
       </body>
     </html>
   )

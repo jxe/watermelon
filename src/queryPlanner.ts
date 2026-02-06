@@ -3,7 +3,7 @@
 // can depend on results from earlier ones (for joins).
 
 import { ParsedView, ViewClause, findJoins, JoinDep } from './viewParser'
-import { Schema, SchemaModel } from './schema'
+import { Schema, SchemaModel, getPrimaryKey } from './schema'
 
 // Coerce a route param (always a string from the URL) to the type expected by Prisma
 function coerceParam(value: any, columnType?: string): any {
@@ -35,6 +35,7 @@ export interface QueryStep {
   alias: string
   table: string
   prismaModel: string        // e.g. "user", "post" — the prisma client accessor
+  pkColumn: string            // primary key column name, always selected
   where: WhereCondition[]
   select: SelectField[]       // which columns to fetch
   variableBindings: { column: string; variableName: string }[]  // for tuple output
@@ -97,7 +98,8 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
     if (!model) {
       throw new Error(`Unknown model "${clause.table}" in view clause "${alias}"`)
     }
-    
+
+    const pkColumn = getPrimaryKey(model)
     const where: WhereCondition[] = []
     const select: SelectField[] = []
     const variableBindings: { column: string; variableName: string }[] = []
@@ -140,10 +142,16 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
       }
     }
     
+    // Ensure PK is always selected (for tuple diffing)
+    if (!select.some(s => s.column === pkColumn)) {
+      select.push({ column: pkColumn })
+    }
+
     return {
       alias,
       table: clause.table,
       prismaModel: model.tableName,
+      pkColumn,
       where,
       select,
       variableBindings,
@@ -216,7 +224,7 @@ export async function executePlan(
     
     // Rename columns to variable names for the tuple output
     const tuples = rows.map((row: any) => {
-      const tuple: Record<string, any> = {}
+      const tuple: Record<string, any> = { _pk: row[step.pkColumn] }
       for (const { column, variableName } of step.variableBindings) {
         tuple[variableName] = row[column]
       }

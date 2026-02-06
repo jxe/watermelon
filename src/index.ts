@@ -1,29 +1,13 @@
 // Framework core: route definitions, query execution.
 
-import { parseView, ParsedView } from './viewParser'
-import { buildQueryPlan, QueryPlan, executePlan } from './queryPlanner'
-import { Schema } from './schema'
+import { parseView } from './viewParser'
+import { buildQueryPlan, executePlan } from './queryPlanner'
+import type { Schema } from './schema'
+import type { RouteDef, RouteEntry } from './routes'
 
-// ── Core runtime types ──────────────────────────────────────────
-
-export interface ViewDef {
-  raw: string
-  parsed: ParsedView
-}
-
-export interface RouteDef {
-  pattern: string
-  view: ViewDef
-  page?: string       // custom page filename (without extension)
-  queryPlan?: QueryPlan
-}
-
-// ── Routes: pattern → { view, page? } map ──────────────────────
-
-export interface RouteEntry {
-  view: string
-  page?: string       // custom page filename (without extension)
-}
+// Re-export core route types + matchRoute (defined in routes.ts, no server-only deps)
+export { matchRoute } from './routes'
+export type { RouteDef, ViewDef, RouteEntry } from './routes'
 
 // Convert a { pattern: RouteEntry } map into RouteDef[].
 //   export default routes({
@@ -52,42 +36,6 @@ export function compileRoutes(routes: RouteDef[], schema: Schema): void {
   }
 }
 
-// Match a URL path against a route pattern, extract params
-export function matchRoute(
-  path: string,
-  routes: RouteDef[]
-): { route: RouteDef; params: Record<string, string> } | null {
-  for (const route of routes) {
-    const params = matchPattern(route.pattern, path)
-    if (params !== null) {
-      return { route, params }
-    }
-  }
-  return null
-}
-
-function matchPattern(
-  pattern: string,
-  path: string
-): Record<string, string> | null {
-  const patternParts = pattern.split('/').filter(Boolean)
-  const pathParts = path.split('/').filter(Boolean)
-
-  if (patternParts.length !== pathParts.length) return null
-
-  const params: Record<string, string> = {}
-
-  for (let i = 0; i < patternParts.length; i++) {
-    if (patternParts[i].startsWith(':')) {
-      params[patternParts[i].slice(1)] = pathParts[i]
-    } else if (patternParts[i] !== pathParts[i]) {
-      return null
-    }
-  }
-
-  return params
-}
-
 // Execute a matched route's queries, return raw tuples (no shape applied).
 export async function executeTuples(
   route: RouteDef,
@@ -111,6 +59,14 @@ export async function executeRoute(
   return shape(tuples)
 }
 
-export { parseSchema, Schema } from './schema'
+export { parseSchema, getPrimaryKey } from './schema'
+export type { Schema } from './schema'
 export { parseView } from './viewParser'
-export { generateAllTypes, RouteViewDef } from './codegen'
+export { generateAllTypes } from './codegen'
+export type { RouteViewDef } from './codegen'
+export { TupleCache } from './cache'
+export { diffTuples, hasDiffChanges } from './diff'
+export { mutate, createMutate, bindMutations, executeMutation } from './mutations'
+export type { MutationDescriptor, CallableMutation, MutationOp, InferInput } from './mutations'
+export { PgListener } from './listener'
+export { ViewpointWsServer } from './ws'

@@ -1,0 +1,23 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import * as path from 'path'
+
+export default defineConfig({
+  plugins: [react()],
+  root: path.resolve(__dirname, '..'),
+  build: {
+    outDir: path.resolve(__dirname, 'dist'),
+    rollupOptions: {
+      input: path.resolve(__dirname, 'client.ts'),
+      output: {
+        entryFileNames: 'client.js',
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      // Ensure relative imports within example/ resolve correctly
+      '../src': path.resolve(__dirname, '../src'),
+    },
+  },
+})

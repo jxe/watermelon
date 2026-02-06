@@ -1,14 +1,15 @@
 // Frame component: embeds another route's rendered content inline.
 // During SSR, Frame uses React 19's `use()` to trigger Suspense boundaries,
 // allowing the outer page to stream while frames resolve their data concurrently.
+// On the client, Frame renders a placeholder div with data attributes
+// that the hydration script uses to set up live update subscriptions.
 //
 // Usage in a page component:
 //   <Frame src="/user/123/posts" fallback={<p>Loading...</p>} />
 
 import React, { use, useContext, Suspense } from 'react'
-import { matchRoute, executeRoute } from '../index'
+import { matchRoute } from '../routes'
 import { FrameContext, FrameContextValue, MAX_FRAME_DEPTH } from './context'
-import { resolvePageModule } from './pages'
 
 export interface FrameProps {
   src: string
@@ -20,6 +21,7 @@ const frameCache = new Map<string, Promise<React.ReactElement>>()
 
 /**
  * Resolve a frame's sub-route: match → execute → import page → return element.
+ * Server-only code path — uses dynamic imports to avoid bundling server deps into the client.
  */
 async function resolveFrame(
   src: string,
@@ -32,6 +34,12 @@ async function resolveFrame(
       'data-frame-error': 'not-found',
     }, `Frame: no route matched "${src}"`)
   }
+
+  // Dynamic imports — these are server-only modules that must not be bundled into the client
+  const [{ executeRoute }, { resolvePageModule }] = await Promise.all([
+    import('../index'),
+    import('./pages'),
+  ])
 
   // Resolve the sub-route's page module (shape + component)
   const pageModule = await resolvePageModule(match.route.pattern, ctx.pagesDir, match.route.page)
@@ -69,7 +77,15 @@ function FrameInner({ src, ctx }: { src: string; ctx: FrameContextValue }) {
 
   const content = use(promise)
 
-  return React.createElement('div', { 'data-frame-src': src }, content)
+  // Match the route to get pattern + params for client-side subscription
+  const match = matchRoute(src, ctx.routes)
+  const attrs: Record<string, string> = { 'data-frame-src': src }
+  if (match) {
+    attrs['data-frame-pattern'] = match.route.pattern
+    attrs['data-frame-params'] = JSON.stringify(match.params)
+  }
+
+  return React.createElement('div', attrs, content)
 }
 
 /**

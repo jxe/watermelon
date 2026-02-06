@@ -19,6 +19,7 @@ export interface RenderOptions {
   prisma: any
   schema: Schema
   pagesDir: string
+  clientScript?: string  // path to Vite-built client bundle
 }
 
 /**
@@ -32,7 +33,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, routes, prisma, schema, pagesDir } = opts
+  const { route, params, data, routes, prisma, schema, pagesDir, clientScript } = opts
 
   // Resolve the page module (component + shape)
   const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
@@ -48,10 +49,17 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     frameStack: new Set(),
   }
 
+  // Route data for client hydration
+  const routeData = {
+    pattern: route.pattern,
+    params,
+    data,
+  }
+
   // Build the React element tree
   const element = React.createElement(
     Shell,
-    null,
+    { routeData, clientScript },
     React.createElement(
       FrameContext.Provider,
       { value: frameCtx },

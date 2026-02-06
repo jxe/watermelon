@@ -126,6 +126,56 @@ const childCtx = {
 
 Frame resolution promises are cached per `src` within a single render pass. If the same `src` appears in multiple Frames on the same page, the data pipeline only runs once.
 
+## Live Updates
+
+Frames receive live updates via WebSocket, just like top-level pages.
+
+### Server-Side Data Attributes
+
+During SSR, each Frame's outer `<div>` includes data attributes for client-side discovery:
+
+```html
+<div data-frame-src="/channel/ch-1"
+     data-frame-pattern="/channel/:channelId"
+     data-frame-params='{"channelId":"ch-1"}'>
+  <!-- frame content -->
+</div>
+```
+
+- `data-frame-src` --- the literal URL of the frame
+- `data-frame-pattern` --- the route pattern (for subscription)
+- `data-frame-params` --- JSON-encoded route params
+
+### Client-Side Subscription
+
+After hydration, `subscribeToFrames()` discovers all frame elements:
+
+1. Queries `[data-frame-pattern]` to find all frames
+2. Opens a WebSocket connection to `/ws`
+3. Subscribes to each frame's route pattern + params
+4. On receiving a `patch` message, re-renders the matching frame
+
+### Re-rendering on Update
+
+When a patch arrives for a frame's route:
+
+1. Match the patch's pattern + params to frame elements
+2. Load the page module for that pattern
+3. Get or create a React root for the frame element
+4. Render the page component with the new `shapedData`
+
+This uses `createRoot` (not `hydrateRoot`) since we're replacing content, not hydrating server HTML.
+
+### Example Flow
+
+1. User views `/workspace/ws-1` which embeds `/channel/ch-1` via Frame
+2. Both routes are subscribed via WebSocket
+3. A message is sent in `ch-1` (by any user)
+4. Server re-queries the channel view, broadcasts via WS
+5. Client receives patch for `/channel/:channelId` with `channelId: "ch-1"`
+6. Frame element is found and re-rendered with new data
+7. New message appears without page refresh
+
 ## Example: Workspace with Embedded Channel
 
 ```typescript

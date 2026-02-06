@@ -1,0 +1,58 @@
+// Core route types and matching — no Node.js or server-only dependencies.
+// This module is safe to import from both server and client code.
+
+import type { ParsedView } from './viewParser'
+import type { QueryPlan } from './queryPlanner'
+
+export interface ViewDef {
+  raw: string
+  parsed: ParsedView
+}
+
+export interface RouteDef {
+  pattern: string
+  view: ViewDef
+  page?: string       // custom page filename (without extension)
+  queryPlan?: QueryPlan
+}
+
+export interface RouteEntry {
+  view: string
+  page?: string       // custom page filename (without extension)
+}
+
+// Match a URL path against a route pattern, extract params
+export function matchRoute(
+  path: string,
+  routes: RouteDef[]
+): { route: RouteDef; params: Record<string, string> } | null {
+  for (const route of routes) {
+    const params = matchPattern(route.pattern, path)
+    if (params !== null) {
+      return { route, params }
+    }
+  }
+  return null
+}
+
+function matchPattern(
+  pattern: string,
+  path: string
+): Record<string, string> | null {
+  const patternParts = pattern.split('/').filter(Boolean)
+  const pathParts = path.split('/').filter(Boolean)
+
+  if (patternParts.length !== pathParts.length) return null
+
+  const params: Record<string, string> = {}
+
+  for (let i = 0; i < patternParts.length; i++) {
+    if (patternParts[i].startsWith(':')) {
+      params[patternParts[i].slice(1)] = pathParts[i]
+    } else if (patternParts[i] !== pathParts[i]) {
+      return null
+    }
+  }
+
+  return params
+}

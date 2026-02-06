@@ -1,20 +1,30 @@
 # Pages and Shape Functions
 
-Page components are the UI layer of Viewpoint. Each page module exports a **shape function** that transforms flat tuples into nested props, and a **default component** that renders those props.
+Page components are the UI layer of Viewpoint. Each page module exports a **shape function** that transforms flat tuples into nested props, optional **mutations** for data modification, and a **default component** that renders those props.
 
 ## Page Component Structure
 
-Every page module must export two things:
+Every page module exports:
 
 ```typescript
 // pages/channel.$channelId.tsx
+import { mutate, type RouteViews } from '../generated/views.types'
 
-// 1. Named export: shape function (transforms tuples to props)
-export const shape = (tuples) => {
+// 1. Optional: mutations for this route
+export const mutations = {
+  sendMessage: mutate('message', 'create',
+    (params, input: { body: string; authorId: string }) => ({
+      data: { channelId: params.channelId, body: input.body, authorId: input.authorId },
+    })
+  ),
+}
+
+// 2. Required: shape function (transforms tuples to props)
+export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
   return { /* nested data for the component */ }
 }
 
-// 2. Default export: React component
+// 3. Required: React component
 export default function Channel(props) {
   return <div>...</div>
 }
@@ -134,6 +144,46 @@ export default function Workspace({ workspaceName, channels, members }: Props) {
 ```
 
 During SSR, each Frame is a Suspense boundary --- the outer page streams immediately while Frames resolve their data concurrently. See [Frames](./frames.md) for the full details on nesting, safety features, and streaming behavior.
+
+## Mutations
+
+Pages can export mutations for data modification. Mutations are directly callable functions:
+
+```typescript
+import { mutate, type RouteViews } from '../generated/views.types'
+
+export const mutations = {
+  sendMessage: mutate('message', 'create',
+    (params, input: { body: string; authorId: string }) => ({
+      data: { channelId: params.channelId, body: input.body, authorId: input.authorId },
+    })
+  ),
+}
+```
+
+Call mutations directly from event handlers:
+
+```tsx
+export default function Channel({ messages }: Props) {
+  const [text, setText] = useState('')
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!text.trim()) return
+    setText('')
+    await mutations.sendMessage({ body: text, authorId: 'user-1' })
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <input value={text} onChange={e => setText(e.target.value)} />
+      <button type="submit">Send</button>
+    </form>
+  )
+}
+```
+
+See [Mutations](./mutations.md) for full documentation on the `mutate()` function, type safety, and live update integration.
 
 ## Full Example
 

@@ -1,75 +1,74 @@
 # Milestones
 
-## Milestone 4 — Postgres Watching + Server-Side Tuple Cache
+## Milestone 4 — Server-Side Tuple Cache + App-Level Change Notification ✅
 
-Add live change detection. The server knows when data changes and which views are affected.
+Tuple cache with PK-based diffing, isomorphic mutations with `pg_notify`, row-level filtering, and a Postgres LISTEN-based revalidation pipeline.
 
-### Plan
-- [ ] Postgres LISTEN/NOTIFY: add triggers on tables referenced by views (AFTER INSERT/UPDATE/DELETE)
-- [ ] View manager: per-active-view, track which tables it depends on (already known from parsed view)
-- [ ] Server-side tuple cache: after initial query, cache the tuple set (keyed by route pattern + params)
-- [ ] On NOTIFY: identify affected views → re-query → diff against cached tuples → log the diff
-- [ ] Diff format: `{ added: TupleRow[], removed: TupleRow[], changed: TupleRow[] }` per clause alias
-
-### Key decision
-Re-query the full view on any change to a touched table. No incremental datalog — just diff the results. This is the simplest correct approach and fast enough for most app-sized views (they're already scoped by params).
-
-### Optimization (later)
-The NOTIFY payload can include the changed row's key fields. If they don't match the view's bound params, skip the re-query entirely. For example, a change to `event` with `communityId = "other-community"` can be skipped for a view bound to `$communityId = "comm-1"`.
+### What was built
+- **`@id` parsing** (`src/schema.ts`): `isId` on `SchemaField`, `getPrimaryKey()` helper
+- **PK in every tuple** (`src/queryPlanner.ts`): `pkColumn` on `QueryStep`, `_pk` auto-included in tuple output
+- **Tuple diff** (`src/diff.ts`): PK-based add/remove/change detection via `diffTuples()`
+- **Tuple cache** (`src/cache.ts`): `TupleCache` with table-based reverse index and resolved clause bindings for row-level filtering
+- **Isomorphic mutations** (`src/mutations.ts`): `mutate()` declaration helper with Prisma TypeMap inference via `createMutate<TypeMap>()`, `executeMutation()` server-side executor with `pg_notify`
+- **Row-level filtering** (`src/listener.ts`): NOTIFY payload includes FK values, `PgListener` skips views whose bound params don't match
+- **Postgres LISTEN** (`src/listener.ts`): dedicated `pg.Client` connection, listens on `viewpoint_<table>` channels, revalidates matching cache entries
+- **Server integration** (`src/server.ts`): cache-aware route execution, auto-registered mutation POST endpoints from page module exports
+- **Codegen** (`src/codegen.ts`): generates typed `mutate` export pre-bound to app's Prisma TypeMap (`--prisma` and `--framework` flags)
 
 ---
 
-## Milestone 5 — WebSocket + Client Live Updates
+## Milestone 5 — WebSocket + Client Hydration + Live Updates ✅
 
-Push live updates to the browser. The client maintains a tuple store and re-derives the shape on every change.
+Full React hydration via Vite, WebSocket-powered live updates for both pages and Frames, directly-callable mutations.
 
-### Plan
-- [ ] WebSocket endpoint: client connects, subscribes to a route + params
-- [ ] Initial load: SSR page as in milestone 2, then upgrade to WS for live updates
-- [ ] On server diff: send tuple patches (added/removed rows) to subscribed clients
-- [ ] Client tuple store: simple `Map<alias, Map<id, row>>`, applies patches
-- [ ] On patch: re-run the shape function client-side, re-render the page component with new props
-- [ ] The shape function runs identically on server (initial SSR) and client (live updates)
+### What was built
+- **WebSocket server** (`src/ws.ts`): `ViewpointWsServer` using `ws` with `noServer: true`, subscribe/unsubscribe by route pattern + params, broadcasts `shapedData` on diff
+- **Client hydration** (`src/react/hydrate.ts`): `hydrateRoot()` with `useLiveData` hook for WS subscription, `bindMutations()` to make mutations directly callable
+- **useLiveData hook** (`src/react/useLiveData.ts`): WS subscribe + `useState` for live shaped data updates
+- **Directly callable mutations**: `mutate()` returns a callable function (not just a descriptor). During hydration, `bindMutations()` patches each mutation to POST to the auto-registered endpoint. Components call `mutations.sendMessage({ body, authorId })` directly — no hooks needed
+- **Prisma type inference**: codegen generates `export const mutate = createMutate<Prisma.TypeMap>()`. Page files import this typed `mutate` and get automatic args type checking from model name + operation
+- **Shell** (`src/react/Shell.tsx`): injects `window.__VIEWPOINT__` with route data and `<script src="/client.js" type="module">`
+- **Frame live updates** (`src/react/hydrate.ts`): Frames emit `data-frame-pattern`/`data-frame-params` attributes during SSR. Client-side `subscribeToFrames()` discovers frames, subscribes via WS, and on patch renders the page component directly with `shapedData` using `createRoot`
+- **Server-safe Frame imports**: `Frame.tsx` uses dynamic imports for server-only modules (`executeRoute`, `resolvePageModule`), static imports only from `routes.ts` (browser-safe)
+- **Route extraction** (`src/routes.ts`): `matchRoute()` and route types extracted to a browser-safe module with no Node.js dependencies
+- **Vite config** (`example/vite.config.ts`): client bundle entry, code-split page modules
+- **Client entry** (`example/client.ts`): registers page module loaders in `window.__VIEWPOINT_PAGES__`
+- **Example compose area** (`example/pages/channel.$channelId.tsx`): real form using directly-callable `mutations.sendMessage()`
 
-### Tuple store design
-```ts
-type TupleStore = Map<string, Map<string, Record<string, any>>>
-//                     alias      row id     variable → value
-```
-
-The shape function is the same one from the views.ts file — it's a pure function that can run anywhere. On the server it runs after the initial query. On the client it re-runs after each patch.
-
-### Open question
-How does the client identify rows for diffing? Options:
-- Require an `id` binding in every clause (convention)
-- Framework infers the primary key from the schema
-- Server assigns synthetic row keys
-
-Leaning toward: framework infers PK from schema, includes it automatically in every tuple.
+### Known limitations (first pass)
+- No WS reconnection with exponential backoff
+- No cache eviction (LRU/TTL)
+- No composite PK support (`@@id`)
 
 ---
 
 ## Milestone 6 — Client-side Routing + Frames
 
 ### Plan
-- [ ] Client hydration: ship shaped data as `window.__VIEWPOINT_DATA__`, hydrate page + frames
-- [ ] Client-side Frame fetching: on navigation, Frame fetches `/api/...` and re-renders
-- [ ] Client-side routing: after initial SSR, navigate between routes without full page reloads, prefetch views
+- [ ] Client-side routing: after initial SSR, navigate between routes without full page reloads
+- [ ] Make sure Frames can change their src dynamically (e.g. based on user input or other state)
+- [ ] Make sure when Frames navigate or pages navigate, old subscriptions are cleaned up and new ones are made
 
 ---
 
-## Milestone 7 — Mutations + Optimistic Updates
+## Milestone 7 — Optimistic Updates
 
 ### Plan
-- [ ] Mutations: declare what facts to assert/retract, framework auto-invalidates affected views
-- [ ] Optimistic updates: client-side tuple store applies mutation locally before server confirms
+- [ ] Client-side tuple store applies mutation locally before server confirms
+- [ ] Rollback on server rejection
 
 ---
 
 ## Future Ideas (Not Yet Planned)
 
-- **Auth/policies**: row-level security as datalog clauses that compose with view queries
+- **Vite plugin**: formalize the framework as a Vite plugin
+
+## Cool Features to Explore
+
 - **Shape-as-component-tree**: each named node in the shape becomes a React component boundary with automatic memoization — re-renders scoped to the innermost shape node that a tuple change touches
+
+## Someday Maybe
+
 - [ ] Watch mode: edit `views.ts` or `pages/*.tsx` → server reloads
 - [ ] Dev panel: browser overlay showing active tuple store, incoming patches, re-derivation timing
 - [ ] CLI: `npx viewpoint init` scaffolds project, `npx viewpoint dev` runs server + watch
@@ -80,3 +79,4 @@ Leaning toward: framework infers PK from schema, includes it automatically in ev
 - [ ] Frame resolution failures → fallback rendering with error info
 - [ ] Circular join detection at compile time
 - [ ] Type mismatches between view bindings and schema types
+- **Auth/policies**: row-level security as datalog clauses that compose with view queries

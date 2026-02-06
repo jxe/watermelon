@@ -1,6 +1,6 @@
 # Viewpoint
 
-A web framework where a single declarative file defines routes, data views (datalog-style queries), and typed shape functions that transform flat relational tuples into nested JSON — then renders them as streaming SSR React pages.
+A web framework where a single declarative file defines routes, data views (datalog-style queries), and typed shape functions that transform flat relational tuples into nested JSON — then renders them as streaming SSR React pages with automatic live updates.
 
 ## Core Idea
 
@@ -10,14 +10,14 @@ Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 2. **A single `views.ts` file** — defines ALL routes, each with:
    - A **datalog-style view** (tagged template) declaring which tuples to fetch and how they join
    - A **shape function** (plain TypeScript) that transforms flat tuples into the nested structure your UI needs
-3. **Page components** in `pages/` — pure React components that receive shaped data as props
+3. **Page components** in `pages/` — React components that receive shaped data as props, with optional co-located mutations
 
-The framework handles: parsing the datalog → compiling to Prisma queries → executing joins in topological order → passing typed tuple sets to your shape function → rendering the page component via streaming SSR.
+The framework handles: parsing the datalog → compiling to Prisma queries → executing joins in topological order → passing typed tuple sets to your shape function → rendering the page component via streaming SSR → pushing live updates to connected clients via WebSocket.
 
 ## Architecture
 
 ```
-schema.prisma → Schema Parser → type info
+schema.prisma → Schema Parser → type info + PK detection
                                     ↓
 views.ts (datalog + shape fns) → View Parser → Query Planner → Prisma findMany calls
                                     ↓                               ↓
@@ -25,6 +25,12 @@ views.ts (datalog + shape fns) → View Parser → Query Planner → Prisma find
                                     ↓                               ↓
                               pages/*.tsx              renderToPipeableStream
                               (typed props)            (streaming SSR + Frame)
+                                    ↓                               ↓
+                              mutations export         TupleCache stores result
+                                    ↓                               ↓
+                              auto POST endpoints      pg_notify → PgListener
+                                                                    ↓
+                              client hydration ← WS broadcast ← cache diff
 ```
 
 ### Key Design Decisions
@@ -38,38 +44,63 @@ views.ts (datalog + shape fns) → View Parser → Query Planner → Prisma find
 - **Streaming SSR.** `renderToPipeableStream` sends the HTML shell immediately. Frame components are Suspense boundaries that stream in as their sub-routes resolve.
 - **Frame = composable routes.** `<Frame src="/other/route" />` embeds another route inline. During SSR, the sub-route's full pipeline runs server-side. No iframes.
 - **Case-insensitive model lookup.** Views use lowercase (`user`, `post`), schema uses PascalCase (`User`, `Post`). The framework resolves this.
+- **Isomorphic mutations.** Mutations declared in page files work server-side (direct Prisma + pg_notify) and client-side (POST to auto-registered endpoint).
+- **Automatic live updates.** Mutations trigger pg_notify → PgListener → cache diff → WS broadcast → client re-render.
 
 ## Project Structure
 
 ```
 src/
-  schema.ts        — Prisma schema parser (subset), extracts models/fields/relations
+  schema.ts        — Prisma schema parser (subset), extracts models/fields/relations, detects @id
   viewParser.ts    — Parses datalog tagged templates into structured clauses
   queryPlanner.ts  — Compiles parsed views into ordered Prisma query execution plans
-  codegen.ts       — Generates TypeScript ViewTuples interfaces from schema + views
+  codegen.ts       — Generates TypeScript ViewTuples interfaces and typed mutate export
   index.ts         — Core exports: view(), router(), ShapeOf, compileRoutes(), matchRoute(), executeRoute()
-  server.ts        — Hono HTTP server with JSON API + streaming SSR
+  server.ts        — Hono HTTP server with JSON API, streaming SSR, and mutation endpoints
+  cache.ts         — TupleCache with table-based reverse index for live updates
+  diff.ts          — PK-based tuple diffing (add/remove/change detection)
+  mutations.ts     — mutate() declaration helper and executeMutation() server-side runtime
+  listener.ts      — PgListener for Postgres LISTEN/NOTIFY with row-level filtering
+  ws.ts            — WebSocket server for broadcasting live updates to subscribers
+  routes.ts        — Browser-safe route matching (no Node.js dependencies)
   react/
     render.ts      — SSR rendering pipeline (renderToPipeableStream + Frame resolution)
     Frame.tsx      — Frame component (Suspense-based async route embedding)
-    Shell.tsx      — HTML document shell wrapper
+    Shell.tsx      — HTML document shell with hydration data injection
     context.ts     — FrameContext for sub-route resolution during SSR
     pages.ts       — Route pattern → page component filename resolver
-    hydrate.ts     — Client-side hydration entry (placeholder)
+    hydrate.ts     — Client-side hydration with live updates and frame subscriptions
+    useLiveData.ts — React hook for WebSocket subscription and state management
+    useMutations.ts — React hook for typed mutation calls
     index.ts       — React module exports
 
 example/
-  schema.prisma    — Example Prisma schema (User, Community, Event, Rsvp, Post, Comment)
-  views.ts         — Example views file with two routes
-  server.ts        — Example server entry point (works with mock or real Prisma)
-  db.ts            — Prisma 7 client singleton with PostgreSQL adapter
+  schema.prisma    — Example Prisma schema (Workspace, Channel, User, Message, Membership)
+  views.ts         — Example views file with four routes
+  server.ts        — Example server entry point with live updates enabled
+  client.ts        — Client entry registering page modules for dynamic import
+  vite.config.ts   — Vite config for client bundle
+  db.ts            — Prisma 7 client + pg Pool setup
   seed.ts          — Database seed script
   pages/
-    community.$communityId.events.tsx  — Community events page
-    user.$userId.posts.tsx             — User posts page (with Frame embedding)
+    workspace.$workspaceId.tsx          — Workspace page with embedded channel Frame
+    channel.$channelId.tsx              — Channel page with messages and compose form
+    channel.$channelId.message.$messageId.tsx — Message detail with author Frame
+    user.$userId.tsx                    — User profile page
 
 test/
   test.ts          — End-to-end test with mock Prisma client
+  cache-diff.test.ts — Unit tests for tuple cache and diffing
+
+docs/
+  README.md        — Documentation index
+  routes.md        — Route definitions and view syntax
+  pages.md         — Page components and shape functions
+  mutations.md     — Isomorphic mutations
+  live-updates.md  — Change notification and WebSocket updates
+  frames.md        — Composable route embedding
+  ssr.md           — Streaming SSR and hydration
+  schema.md        — Schema parsing and codegen
 
 prisma.config.ts   — Prisma 7 configuration (datasource URL, schema path)
 ```
@@ -107,9 +138,9 @@ npm run dev
 
 ### Endpoints
 
-- `GET /api/community/comm-1/events` — JSON API (shaped data)
-- `GET /community/comm-1/events` — SSR HTML (streaming, with Frame resolution)
-- `GET /user/user-1/posts` — SSR HTML with embedded Frame (`/community/comm-1/events`)
+- `GET /api/workspace/ws-1` — JSON API (shaped data)
+- `GET /workspace/ws-1` — SSR HTML (streaming, with Frame resolution)
+- `POST /api/channel/ch-1/sendMessage` — Mutation endpoint (auto-registered from page module)
 
 ## Tech Stack
 
@@ -117,3 +148,6 @@ npm run dev
 - Prisma 7 (schema format + client with `@prisma/adapter-pg`)
 - Hono (HTTP server) + `@hono/node-server`
 - React 19 (`renderToPipeableStream` for streaming SSR, `use()` for Suspense)
+- pg (raw Pool for pg_notify, Client for LISTEN)
+- ws (WebSocket server for live updates)
+- Vite (client bundle)

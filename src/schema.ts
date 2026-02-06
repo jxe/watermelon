@@ -7,6 +7,7 @@ export interface SchemaField {
   isRelation: boolean   // true if type is another model
   isList: boolean       // true if Post[]
   isOptional: boolean   // true if String?
+  isId: boolean         // true if @id
   relationFrom?: string // for @relation(fields: [x])
   relationTo?: string   // for @relation(references: [x])
 }
@@ -73,10 +74,11 @@ export function parseSchema(source: string): Schema {
     
     const [, name, type, isList] = fieldMatch
     const isOptional = line.includes('?')
-    
+    const isId = line.includes('@id')
+
     // Check if it's a relation
     const isModelType = type.charAt(0) === type.charAt(0).toUpperCase() && !PRISMA_TO_TS[type]
-    
+
     // Parse @relation
     let relationFrom: string | undefined
     let relationTo: string | undefined
@@ -85,13 +87,14 @@ export function parseSchema(source: string): Schema {
       relationFrom = relationMatch[1]
       relationTo = relationMatch[2]
     }
-    
+
     const field: SchemaField = {
       name,
       type,
       isRelation: isModelType,
       isList: !!isList,
       isOptional,
+      isId,
       relationFrom,
       relationTo,
     }
@@ -118,4 +121,12 @@ export function getColumnNames(model: SchemaModel): string[] {
     // The FK column is the field named in `fields`, which is already a scalar field
   }
   return cols
+}
+
+// Get the primary key field name for a model
+export function getPrimaryKey(model: SchemaModel): string {
+  for (const field of model.fields.values()) {
+    if (field.isId) return field.name
+  }
+  throw new Error(`No @id field found on model "${model.name}"`)
 }

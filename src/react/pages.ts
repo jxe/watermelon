@@ -18,6 +18,7 @@ export function patternToFilename(pattern: string): string {
 export interface PageModule {
   default: React.ComponentType<any>
   shape: (tuples: any) => any
+  mutations?: Record<string, any>
 }
 
 /**

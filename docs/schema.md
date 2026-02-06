@@ -31,6 +31,16 @@ The parser handles a practical subset of Prisma schema syntax:
 - `@id`, `@default`, `@relation` attributes
 - `@@unique` model-level attributes
 
+### Primary Key Detection
+
+The parser detects `@id` attributes and tracks which field is the primary key for each model. This enables:
+
+- **`_pk` in tuples**: every tuple includes a `_pk` field with the row's primary key value
+- **Tuple diffing**: the live update system uses `_pk` to detect added/removed/changed rows
+- **`getPrimaryKey(model)`**: helper function to get a model's PK field name
+
+Currently only single-column `@id` is supported, not composite `@@id`.
+
 ### Case-Insensitive Model Lookup
 
 Views use lowercase table names (`user`, `channel`) while Prisma schemas use PascalCase (`User`, `Channel`). The framework resolves this automatically --- you never need to worry about casing in your views.
@@ -56,14 +66,18 @@ The codegen tool reads your routes file and Prisma schema, then generates TypeSc
 ```bash
 npm run generate
 # or directly:
-npx tsx src/codegen.ts <routes-module> <schema-file> <output-file>
+npx tsx src/codegen.ts <routes-module> <schema-file> <output-file> [--prisma <path>] [--framework <path>]
 ```
 
 For the example app:
 
 ```bash
-npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts
+npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts \
+  --prisma ../generated/prisma/client \
+  --framework ../../src
 ```
+
+The `--prisma` and `--framework` flags enable generation of a typed `mutate` export (see below).
 
 ### Generated Types
 
@@ -128,6 +142,34 @@ Prisma schema (String, Int, Boolean, ...)
 ```
 
 No manual type annotations needed beyond the `RouteViews` import. The shape function's return type flows through to the component automatically via `ReturnType<typeof shape>`.
+
+### Typed Mutations
+
+When you pass `--prisma` and `--framework` flags to codegen, it also generates a typed `mutate` function:
+
+```typescript
+import { createMutate } from '../../src'
+import type { Prisma } from '../generated/prisma/client'
+
+export const mutate = createMutate<Prisma.TypeMap>()
+```
+
+This `mutate` function is bound to your app's Prisma types, giving you full type inference:
+
+```typescript
+import { mutate } from '../generated/views.types'
+
+export const mutations = {
+  // TypeScript knows this should return Prisma.MessageCreateArgs
+  sendMessage: mutate('message', 'create',
+    (params, input: { body: string }) => ({
+      data: { channelId: params.channelId, body: input.body, authorId: 'user-1' },
+    })
+  ),
+}
+```
+
+If the return value of `argsFn` doesn't match the expected Prisma args structure, TypeScript will error.
 
 ## Query Planning
 

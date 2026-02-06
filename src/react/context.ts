@@ -2,8 +2,8 @@
 // during SSR so they can resolve sub-routes inline.
 
 import { createContext } from 'react'
-import { RouteDef } from '../index'
-import { Schema } from '../schema'
+import type { RouteDef } from '../routes'
+import type { Schema } from '../schema'
 
 export interface FrameContextValue {
   routes: RouteDef[]

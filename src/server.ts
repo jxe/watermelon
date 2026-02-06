@@ -1,28 +1,123 @@
 // Hono HTTP server: wires matchRoute → executeTuples → shape → JSON + streaming SSR.
+// Optionally integrates tuple cache, mutation endpoints, and PgListener.
 
+import * as fs from 'fs'
+import * as pathMod from 'path'
 import { Hono } from 'hono'
 import { stream } from 'hono/streaming'
+import type { Pool } from 'pg'
 import { RouteDef, matchRoute, executeRoute, executeTuples, compileRoutes } from './index'
 import { Schema } from './schema'
 import { renderRoute } from './react/render'
 import { resolvePageModule } from './react/pages'
+import { TupleCache, ResolvedClauseBindings } from './cache'
+import { executeMutation, MutationDescriptor } from './mutations'
+import { PgListener } from './listener'
+import { ViewpointWsServer } from './ws'
+import { TupleDiff } from './diff'
 
 export interface ServerOptions {
   routes: RouteDef[]
   schema: Schema
   prisma: any
-  pagesDir?: string  // directory containing page components for SSR
+  pagesDir?: string
+  pool?: Pool                   // raw pg pool for mutations + listener
+  cache?: TupleCache            // tuple cache instance
+  connectionString?: string     // for PgListener's dedicated connection
+  clientScript?: string         // path to Vite-built client bundle (e.g. "/client.js")
+  staticDir?: string            // directory to serve static files from
 }
 
-export function createServer(opts: ServerOptions): Hono {
-  const { routes, schema, prisma, pagesDir } = opts
+export interface ServerResult {
+  app: Hono
+  listener?: PgListener
+  wsServer?: ViewpointWsServer
+  cache?: TupleCache
+}
+
+export function createServer(opts: ServerOptions): ServerResult {
+  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, staticDir } = opts
 
   // Compile query plans at startup
   compileRoutes(routes, schema)
 
   const app = new Hono()
 
-  // JSON API: /api/* strips the prefix and matches against route patterns
+  const wsServer = cache ? new ViewpointWsServer() : undefined
+  const result: ServerResult = { app, cache, wsServer }
+
+  // Build resolved bindings for a route + params (for row-level cache filtering)
+  function buildResolvedBindings(
+    route: RouteDef,
+    params: Record<string, string>
+  ): ResolvedClauseBindings[] {
+    return route.view.parsed.clauses.map(clause => {
+      const filters: Record<string, any> = {}
+      for (const binding of clause.bindings) {
+        if (binding.kind === 'param' && binding.name in params) {
+          filters[binding.column] = params[binding.name]
+        } else if (binding.kind === 'constant') {
+          filters[binding.column] = binding.constantValue
+        }
+      }
+      return { table: clause.table, alias: clause.alias, filters }
+    })
+  }
+
+  // Execute a route with optional cache integration
+  async function executeWithCache(
+    route: RouteDef,
+    params: Record<string, string>,
+    shape: (tuples: any) => any
+  ): Promise<any> {
+    if (cache) {
+      const key = { pattern: route.pattern, params }
+      const cached = cache.get(key)
+      if (cached) return cached.shapedData
+
+      const tuples = await executeTuples(route, params, prisma)
+      const data = shape(tuples)
+      const resolvedBindings = buildResolvedBindings(route, params)
+      cache.set(key, route.view.parsed.tables, tuples, data, resolvedBindings)
+      return data
+    }
+    return executeRoute(route, params, prisma, shape)
+  }
+
+  // ── Auto-register mutation POST endpoints ─────────────────────────
+
+  if (pagesDir && pool) {
+    // For each route, check if its page module exports mutations.
+    // We do this eagerly at startup so endpoints are ready.
+    const registerMutations = async () => {
+      for (const route of routes) {
+        try {
+          const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
+          if (!pageModule.mutations) continue
+
+          for (const [name, descriptor] of Object.entries(pageModule.mutations as Record<string, MutationDescriptor>)) {
+            const apiPath = `/api${route.pattern}/${name}`
+            app.post(apiPath, async (c) => {
+              const routeMatch = matchRoute(c.req.path.replace(/^\/api/, '').replace(`/${name}`, ''), routes)
+              if (!routeMatch) {
+                return c.json({ error: 'Route not found' }, 404)
+              }
+
+              const input = await c.req.json()
+              const result = await executeMutation(descriptor, routeMatch.params, input, prisma, pool)
+              return c.json(result)
+            })
+          }
+        } catch {
+          // Page module may not exist or may not export mutations — skip
+        }
+      }
+    }
+    registerMutations()
+  }
+
+  // ── JSON API: /api/* ──────────────────────────────────────────────
+
   app.get('/api/*', async (c) => {
     const path = c.req.path.replace(/^\/api/, '')
     const match = matchRoute(path, routes)
@@ -30,16 +125,31 @@ export function createServer(opts: ServerOptions): Hono {
       return c.json({ error: 'Not found' }, 404)
     }
 
-    // Resolve the page module to get the shape function
     if (!pagesDir) {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
     const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const data = await executeRoute(match.route, match.params, prisma, pageModule.shape)
+    const data = await executeWithCache(match.route, match.params, pageModule.shape)
     return c.json(data)
   })
 
-  // Page routes: match directly, return JSON or SSR HTML
+  // ── Static files (client bundle) ────────────────────────────────
+
+  if (staticDir) {
+    app.get('/client.js', async (c) => {
+      const filePath = pathMod.join(staticDir, 'client.js')
+      try {
+        const content = fs.readFileSync(filePath, 'utf-8')
+        c.header('Content-Type', 'application/javascript')
+        return c.body(content)
+      } catch {
+        return c.text('Not found', 404)
+      }
+    })
+  }
+
+  // ── Page routes: SSR HTML or JSON ─────────────────────────────────
+
   app.get('*', async (c) => {
     const match = matchRoute(c.req.path, routes)
     if (!match) {
@@ -50,9 +160,8 @@ export function createServer(opts: ServerOptions): Hono {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
 
-    // Resolve the page module (shape + component)
     const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const data = await executeRoute(match.route, match.params, prisma, pageModule.shape)
+    const data = await executeWithCache(match.route, match.params, pageModule.shape)
 
     // If client wants JSON, return it directly
     const accept = c.req.header('Accept') || ''
@@ -70,9 +179,9 @@ export function createServer(opts: ServerOptions): Hono {
         prisma,
         schema,
         pagesDir,
+        clientScript,
       })
 
-      // Stream the SSR HTML to the response
       c.status(statusCode as any)
       c.header('Content-Type', 'text/html; charset=utf-8')
       c.header('Transfer-Encoding', 'chunked')
@@ -93,10 +202,38 @@ export function createServer(opts: ServerOptions): Hono {
       })
     } catch (err) {
       console.error('SSR error:', err)
-      // Fall back to JSON if SSR fails
       return c.json(data)
     }
   })
 
-  return app
+  // ── PgListener setup ──────────────────────────────────────────────
+
+  if (cache && connectionString && pagesDir) {
+    // Collect all tables from all routes
+    const allTables = new Set<string>()
+    for (const route of routes) {
+      for (const table of route.view.parsed.tables) {
+        allTables.add(table.toLowerCase())
+      }
+    }
+
+    const listener = new PgListener({
+      connectionString,
+      cache,
+      routes,
+      prisma,
+      schema,
+      pagesDir,
+      onDiff: (keyStr, view, diff) => {
+        wsServer?.broadcastDiff(keyStr, view, diff)
+      },
+    })
+
+    result.listener = listener
+    listener.start([...allTables]).catch(err =>
+      console.error('PgListener start failed:', err)
+    )
+  }
+
+  return result
 }
