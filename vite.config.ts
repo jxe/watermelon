@@ -9,6 +9,7 @@ export default defineConfig({
       routes: './routes.ts',
       schema: './schema.prisma',
       routesDir: './routes',
+      db: './lib/db.ts',
     }),
   ],
 })

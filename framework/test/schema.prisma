@@ -1,0 +1,54 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+model Workspace {
+  id         String       @id @default(uuid())
+  name       String
+  channels   Channel[]
+  members    Membership[]
+}
+
+model Channel {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  name        String
+  topic       String?
+  messages    Message[]
+}
+
+model User {
+  id          String       @id @default(uuid())
+  name        String
+  avatar      String?
+  status      String?
+  messages    Message[]
+  memberships Membership[]
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  channelId String
+  channel   Channel  @relation(fields: [channelId], references: [id])
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Membership {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  role        String    @default("member")
+
+  @@unique([workspaceId, userId])
+}

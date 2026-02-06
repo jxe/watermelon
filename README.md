@@ -225,11 +225,11 @@ Every route is accessible multiple ways:
 
 Detailed documentation for each subsystem lives in [`docs/`](./docs):
 
-- [Routes and Views](./docs/routes.md) — datalog syntax, joins, auto-shape output
-- [Pages](./docs/pages.md) — component structure, typing, mutations
-- [Mutations](./docs/mutations.md) — isomorphic mutations, `mutate()`, type safety
-- [Optimistic Updates](./docs/optimistic-updates.md) — zero-config optimistic UI, reconciliation
-- [Live Updates](./docs/live-updates.md) — pg_notify, caching, diffing, WebSocket broadcast
-- [Frames](./docs/frames.md) — composable route embedding, streaming, nesting
-- [Streaming SSR](./docs/ssr.md) — rendering pipeline, hydration, Shell
-- [Schema Integration](./docs/schema.md) — Prisma parsing, type generation, codegen
+- [Routes and Views](./framework/docs/routes.md) — datalog syntax, joins, auto-shape output
+- [Pages](./framework/docs/pages.md) — component structure, typing, mutations
+- [Mutations](./framework/docs/mutations.md) — isomorphic mutations, `mutate()`, type safety
+- [Optimistic Updates](./framework/docs/optimistic-updates.md) — zero-config optimistic UI, reconciliation
+- [Live Updates](./framework/docs/live-updates.md) — pg_notify, caching, diffing, WebSocket broadcast
+- [Frames](./framework/docs/frames.md) — composable route embedding, streaming, nesting
+- [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
+- [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen

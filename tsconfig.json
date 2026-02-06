@@ -19,5 +19,5 @@
       "eggplant/*": ["./framework/runtime/*"]
     }
   },
-  "include": ["framework/**/*", "routes/**/*", "generated/**/*", "test/**/*", "*.ts"]
+  "include": ["framework/**/*", "routes/**/*", "generated/**/*", "*.ts"]
 }

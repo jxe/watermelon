@@ -2,7 +2,7 @@
 
 A web framework where a single declarative file defines routes and data views (datalog-style queries) — the framework automatically nests flat relational tuples into hierarchical JSON via auto-shape, then renders them as streaming SSR React pages with automatic live updates.
 
-See [README.md](./README.md) for the full project overview, architecture, and feature walkthrough. See [docs/](./docs/) for detailed documentation on each subsystem.
+See [README.md](./README.md) for the full project overview, architecture, and feature walkthrough. See [docs/](./framework/docs/) for detailed documentation on each subsystem.
 
 ## Key Design Decisions
 

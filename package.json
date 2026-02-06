@@ -6,8 +6,8 @@
     "dev": "vite",
     "generate": "npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "npx tsx seed.ts",
-    "test": "npx tsx test/test.ts"
+    "db:seed": "npx tsx scripts/seed.ts",
+    "test": "npx tsx framework/test/test.ts"
   },
   "keywords": [],
   "author": "",

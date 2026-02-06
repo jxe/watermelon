@@ -20,6 +20,8 @@ export interface EggplantOptions {
   schema: string
   /** Path to the routes/pages directory (relative to project root) */
   routesDir: string
+  /** Path to db module exporting { prisma, pool } (relative to project root) */
+  db?: string
   /** Path to generated output dir (relative to project root). Defaults to './generated' */
   generatedDir?: string
 }
@@ -103,17 +105,17 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
       const schemaSource = fs.readFileSync(schemaPath, 'utf-8')
       const schema = parseSchema(schemaSource)
 
-      // Load db module (user's db.ts)
+      // Load db module
       let prisma: any = null
       let pool: any = null
-      const dbPath = path.resolve(root, 'db.ts')
-      if (fs.existsSync(dbPath)) {
+      if (opts.db) {
+        const dbPath = path.resolve(root, opts.db)
         try {
           const dbModule = await server.ssrLoadModule(dbPath)
           prisma = dbModule.prisma
           pool = dbModule.pool
         } catch (err) {
-          console.warn('eggplant: could not load db.ts, running without database:', err)
+          console.warn(`eggplant: could not load ${opts.db}, running without database:`, err)
         }
       }
 

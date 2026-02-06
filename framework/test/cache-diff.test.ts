@@ -1,7 +1,7 @@
 // Tests for tuple diff algorithm, tuple cache, and row-level filtering.
 
-import { diffTuples, hasDiffChanges } from '../framework/plugin/diff'
-import { TupleCache, ResolvedClauseBindings } from '../framework/plugin/cache'
+import { diffTuples, hasDiffChanges } from '../plugin/diff'
+import { TupleCache, ResolvedClauseBindings } from '../plugin/cache'
 
 // ── diffTuples tests ────────────────────────────────────────────
 
