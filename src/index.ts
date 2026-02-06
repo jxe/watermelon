@@ -1,62 +1,49 @@
-// Framework core: view tagged template, router, and shape.
+// Framework core: route definitions, query execution.
 
 import { parseView, ParsedView } from './viewParser'
 import { buildQueryPlan, QueryPlan, executePlan } from './queryPlanner'
 import { Schema } from './schema'
 
-// A parsed view with its raw source
+// ── Core runtime types ──────────────────────────────────────────
+
 export interface ViewDef {
   raw: string
   parsed: ParsedView
 }
 
-// A route definition: view + shape function
 export interface RouteDef {
   pattern: string
   view: ViewDef
-  shape: (tuples: any) => any
-  // Compiled at startup:
+  page?: string       // custom page filename (without extension)
   queryPlan?: QueryPlan
 }
 
-// The view tagged template literal
-// Returns a ViewDef that can be passed to the router
-export function view(strings: TemplateStringsArray, ...values: any[]): ViewDef {
-  // Reconstruct the template — for now, no interpolation needed
-  // (params come from route, not from JS)
-  const raw = strings.join('')
-  const parsed = parseView(raw)
-  return { raw, parsed }
+// ── Routes: pattern → { view, page? } map ──────────────────────
+
+export interface RouteEntry {
+  view: string
+  page?: string       // custom page filename (without extension)
 }
 
-// Route definition helper — generic over shape return type
-export interface RouteConfig<TShape = any> {
-  view: ViewDef
-  shape: (tuples: any) => TShape
-}
-
-// Utility type: extract the shape return type for a given route pattern.
-// Usage in page components:
-//   import type { Routes } from '../views'
-//   type Props = ShapeOf<Routes, '/user/:userId/posts'>
-//   export default function UserPosts({ user, posts }: Props) { ... }
-export type ShapeOf<
-  T extends Record<string, RouteConfig>,
-  K extends keyof T
-> = ReturnType<T[K]['shape']>
-
-// The router function: takes a map of route patterns to configs.
-// Users should define routes with `satisfies` to preserve literal types:
-//   const routes = { '/path': { view: ..., shape: ... } } satisfies Record<string, RouteConfig>
-//   export type Routes = typeof routes
-//   export default router(routes)
-export function router<T extends Record<string, RouteConfig>>(routes: T): RouteDef[] {
-  return Object.entries(routes).map(([pattern, config]) => ({
+// Convert a { pattern: RouteEntry } map into RouteDef[].
+//   export default routes({
+//     '/workspace/:workspaceId': {
+//       view: `workspace(id: $workspaceId, name: ?workspaceName) ...`,
+//     },
+//     '/channel/:channelId': {
+//       view: `channel(id: $channelId, ...) ...`,
+//       page: 'chat',
+//     },
+//   })
+export function routes(map: Record<string, RouteEntry>): RouteDef[] {
+  return Object.entries(map).map(([pattern, entry]) => ({
     pattern,
-    view: config.view,
-    shape: config.shape,
+    view: { raw: entry.view, parsed: parseView(entry.view) },
+    page: entry.page,
   }))
 }
+
+// ── Query execution ─────────────────────────────────────────────
 
 // Compile all routes against a schema (called at startup)
 export function compileRoutes(routes: RouteDef[], schema: Schema): void {
@@ -85,11 +72,11 @@ function matchPattern(
 ): Record<string, string> | null {
   const patternParts = pattern.split('/').filter(Boolean)
   const pathParts = path.split('/').filter(Boolean)
-  
+
   if (patternParts.length !== pathParts.length) return null
-  
+
   const params: Record<string, string> = {}
-  
+
   for (let i = 0; i < patternParts.length; i++) {
     if (patternParts[i].startsWith(':')) {
       params[patternParts[i].slice(1)] = pathParts[i]
@@ -97,12 +84,12 @@ function matchPattern(
       return null
     }
   }
-  
+
   return params
 }
 
-// Execute a matched route: run queries, apply shape, return result
-export async function executeRoute(
+// Execute a matched route's queries, return raw tuples (no shape applied).
+export async function executeTuples(
   route: RouteDef,
   params: Record<string, string>,
   prisma: any
@@ -110,10 +97,18 @@ export async function executeRoute(
   if (!route.queryPlan) {
     throw new Error(`Route ${route.pattern} not compiled — call compileRoutes first`)
   }
-  
-  const tuples = await executePlan(route.queryPlan, prisma, params)
-  const shaped = route.shape(tuples)
-  return shaped
+  return executePlan(route.queryPlan, prisma, params)
+}
+
+// Execute a matched route: run queries + apply shape, return shaped result.
+export async function executeRoute(
+  route: RouteDef,
+  params: Record<string, string>,
+  prisma: any,
+  shape: (tuples: any) => any
+): Promise<any> {
+  const tuples = await executeTuples(route, params, prisma)
+  return shape(tuples)
 }
 
 export { parseSchema, Schema } from './schema'

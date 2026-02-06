@@ -8,7 +8,7 @@
 import React, { use, useContext, Suspense } from 'react'
 import { matchRoute, executeRoute } from '../index'
 import { FrameContext, FrameContextValue, MAX_FRAME_DEPTH } from './context'
-import { resolvePageComponent } from './pages'
+import { resolvePageModule } from './pages'
 
 export interface FrameProps {
   src: string
@@ -33,12 +33,12 @@ async function resolveFrame(
     }, `Frame: no route matched "${src}"`)
   }
 
-  // Execute the sub-route's view + shape
-  const data = await executeRoute(match.route, match.params, ctx.prisma)
-
-  // Resolve the sub-route's page component
-  const pageModule = await resolvePageComponent(match.route.pattern, ctx.pagesDir)
+  // Resolve the sub-route's page module (shape + component)
+  const pageModule = await resolvePageModule(match.route.pattern, ctx.pagesDir, match.route.page)
   const SubPage = pageModule.default
+
+  // Execute the sub-route's view + shape
+  const data = await executeRoute(match.route, match.params, ctx.prisma, pageModule.shape)
 
   // Create a child FrameContext with incremented depth and updated frame stack
   const childCtx: FrameContextValue = {

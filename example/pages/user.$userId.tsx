@@ -1,8 +1,26 @@
 import React from 'react'
-import type { ShapeOf } from '../../src'
-import type { Routes } from '../views'
+import type { RouteViews } from '../generated/views.types'
 
-type Props = ShapeOf<Routes, '/user/:userId'>
+export const shape = ({ user, membership, workspace, channel }: RouteViews['/user/:userId']) => {
+  const channels = channel.map(c => {
+    const ws = workspace.find(w => w.memberWorkspaceId === c.memberWorkspaceId)
+    return {
+      id: c.channelId,
+      name: c.channelName,
+      workspaceId: c.memberWorkspaceId,
+      workspaceName: ws?.workspaceName ?? '',
+    }
+  })
+
+  return {
+    name: user[0]?.userName ?? '',
+    avatar: user[0]?.userAvatar ?? null,
+    status: user[0]?.userStatus ?? null,
+    channels,
+  }
+}
+
+type Props = ReturnType<typeof shape>
 
 export default function UserProfile({ name, avatar, status, channels }: Props) {
   // Group channels by workspace

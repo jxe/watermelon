@@ -7,6 +7,7 @@
     "dev": "npx tsx example/server.ts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "npx tsx example/seed.ts",
+    "generate": "npx tsx src/codegen.ts example/routes.ts example/schema.prisma example/generated/views.types.ts",
     "test": "npx tsx test/test.ts"
   },
   "keywords": [],

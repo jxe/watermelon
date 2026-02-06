@@ -11,7 +11,13 @@ import {
   generateAllTypes,
   RouteViewDef,
 } from '../src'
-import views from '../example/views'
+import viewRoutes from '../example/routes'
+
+// Import shapes from page modules
+import { shape as workspaceShape } from '../example/pages/workspace.$workspaceId'
+import { shape as channelShape } from '../example/pages/channel.$channelId'
+import { shape as userShape } from '../example/pages/user.$userId'
+import { shape as messageDetailShape } from '../example/pages/channel.$channelId.message.$messageId'
 
 // ── Load and parse schema ────────────────────────────────────────
 const schemaSource = fs.readFileSync(
@@ -29,10 +35,10 @@ for (const [name, model] of schema.models) {
 }
 
 // ── Compile routes ───────────────────────────────────────────────
-compileRoutes(views, schema)
+compileRoutes(viewRoutes, schema)
 
 console.log('\n=== Compiled Routes ===')
-for (const route of views) {
+for (const route of viewRoutes) {
   console.log(`  ${route.pattern}`)
   console.log(`    tables: ${[...route.view.parsed.tables].join(', ')}`)
   console.log(`    params: ${[...route.view.parsed.params].join(', ')}`)
@@ -123,11 +129,19 @@ function createMockPrisma(data: Record<string, any[]>) {
 
 const mockPrisma = createMockPrisma(mockData)
 
+// Shape lookup by pattern
+const shapes: Record<string, (tuples: any) => any> = {
+  '/workspace/:workspaceId': workspaceShape,
+  '/channel/:channelId': channelShape,
+  '/user/:userId': userShape,
+  '/channel/:channelId/message/:messageId': messageDetailShape,
+}
+
 // ── Test: workspace ──────────────────────────────────────────────
 async function testWorkspace() {
   console.log('\n=== Test: /workspace/ws1 ===')
 
-  const match = matchRoute('/workspace/ws1', views)
+  const match = matchRoute('/workspace/ws1', viewRoutes)
   if (!match) {
     console.error('No route matched!')
     return
@@ -136,7 +150,7 @@ async function testWorkspace() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma)
+  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
@@ -145,7 +159,7 @@ async function testWorkspace() {
 async function testChannel() {
   console.log('\n=== Test: /channel/ch-general ===')
 
-  const match = matchRoute('/channel/ch-general', views)
+  const match = matchRoute('/channel/ch-general', viewRoutes)
   if (!match) {
     console.error('No route matched!')
     return
@@ -154,7 +168,7 @@ async function testChannel() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma)
+  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
@@ -163,7 +177,7 @@ async function testChannel() {
 async function testUser() {
   console.log('\n=== Test: /user/u1 ===')
 
-  const match = matchRoute('/user/u1', views)
+  const match = matchRoute('/user/u1', viewRoutes)
   if (!match) {
     console.error('No route matched!')
     return
@@ -172,7 +186,7 @@ async function testUser() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma)
+  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
@@ -181,7 +195,7 @@ async function testUser() {
 async function testMessageDetail() {
   console.log('\n=== Test: /channel/ch-general/message/msg1 ===')
 
-  const match = matchRoute('/channel/ch-general/message/msg1', views)
+  const match = matchRoute('/channel/ch-general/message/msg1', viewRoutes)
   if (!match) {
     console.error('No route matched!')
     return
@@ -190,7 +204,7 @@ async function testMessageDetail() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma)
+  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
@@ -199,7 +213,7 @@ async function testMessageDetail() {
 function testCodegen() {
   console.log('\n=== Generated Types ===')
 
-  const routeViewDefs: RouteViewDef[] = views.map(r => ({
+  const routeViewDefs: RouteViewDef[] = viewRoutes.map(r => ({
     routePattern: r.pattern,
     view: r.view.parsed,
   }))

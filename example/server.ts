@@ -8,7 +8,7 @@ import { serve } from '@hono/node-server'
 import { parseSchema } from '../src'
 import { createServer } from '../src/server'
 import { prisma } from './db'
-import routes from './views'
+import routes from './routes'
 
 // Parse the Prisma schema for type info
 const schemaSource = fs.readFileSync(

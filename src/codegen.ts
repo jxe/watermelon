@@ -4,8 +4,11 @@
 // - Each bound variable becomes a typed field
 // - Types flow from the schema
 
+import * as fs from 'fs'
+import * as path from 'path'
 import { ParsedView } from './viewParser'
-import { Schema, prismaTypeToTS, SchemaModel } from './schema'
+import { Schema, parseSchema, prismaTypeToTS, SchemaModel } from './schema'
+import { RouteDef } from './index'
 
 function findModel(schema: Schema, name: string): SchemaModel | undefined {
   const lower = name.toLowerCase()
@@ -23,39 +26,36 @@ export interface RouteViewDef {
 export function generateTupleTypes(route: RouteViewDef, schema: Schema): string {
   const lines: string[] = []
   const routeName = routePatternToName(route.routePattern)
-  
-  // Generate a type for each clause's tuples
+
   for (const clause of route.view.clauses) {
     const model = findModel(schema, clause.table)
     if (!model) {
       lines.push(`// WARNING: unknown model "${clause.table}" in clause "${clause.alias}"`)
       continue
     }
-    
+
     const typeName = `${routeName}_${capitalize(clause.alias)}Tuple`
     lines.push(`export interface ${typeName} {`)
-    
+
     for (const binding of clause.bindings) {
       if (binding.kind !== 'variable') continue
-      
-      // Find the type from the schema
+
       const field = model.fields.get(binding.column)
       if (!field) {
         lines.push(`  // WARNING: unknown column "${binding.column}" on model "${clause.table}"`)
         lines.push(`  ${binding.name}: any`)
         continue
       }
-      
+
       const tsType = field.isRelation ? 'string' : prismaTypeToTS(field.type)
       const optional = field.isOptional ? ' | null' : ''
       lines.push(`  ${binding.name}: ${tsType}${optional}`)
     }
-    
+
     lines.push(`}`)
     lines.push('')
   }
-  
-  // Generate the combined ViewTuples type
+
   const tuplesTypeName = `${routeName}Tuples`
   lines.push(`export interface ${tuplesTypeName} {`)
   for (const clause of route.view.clauses) {
@@ -64,15 +64,14 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
   }
   lines.push(`}`)
   lines.push('')
-  
+
   return lines.join('\n')
 }
 
 export function generateAllTypes(routes: RouteViewDef[], schema: Schema): string {
   const header = `// AUTO-GENERATED — do not edit\n// Generated from views and schema\n\n`
   const bodies = routes.map(r => generateTupleTypes(r, schema))
-  
-  // Also generate a route map type
+
   const routeMap: string[] = []
   routeMap.push('export interface RouteViews {')
   for (const route of routes) {
@@ -80,11 +79,52 @@ export function generateAllTypes(routes: RouteViewDef[], schema: Schema): string
     routeMap.push(`  '${route.routePattern}': ${name}Tuples`)
   }
   routeMap.push('}')
-  
+
   return header + bodies.join('\n') + '\n' + routeMap.join('\n') + '\n'
 }
 
-// Convert "/user/:userId/posts" → "UserUserIdPosts"
+// CLI: generate types from a views module + schema file.
+//   npx tsx src/codegen.ts <views-module> <schema-file> <output-file>
+export async function generate(
+  viewsModulePath: string,
+  schemaFilePath: string,
+  outputPath: string,
+): Promise<void> {
+  const schemaSource = fs.readFileSync(schemaFilePath, 'utf-8')
+  const schema = parseSchema(schemaSource)
+
+  // Import the views module — it exports RouteDef[] as default
+  const viewsModule = await import(path.resolve(viewsModulePath))
+  const routeDefs: RouteDef[] = viewsModule.default
+
+  const routeViewDefs: RouteViewDef[] = routeDefs.map(r => ({
+    routePattern: r.pattern,
+    view: r.view.parsed,
+  }))
+
+  const types = generateAllTypes(routeViewDefs, schema)
+
+  const dir = path.dirname(outputPath)
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true })
+  }
+  fs.writeFileSync(outputPath, types, 'utf-8')
+  console.log(`Generated ${outputPath}`)
+}
+
+// Run as CLI
+if (require.main === module || process.argv[1]?.endsWith('codegen.ts')) {
+  const [viewsModule, schemaFile, outputFile] = process.argv.slice(2)
+  if (!viewsModule || !schemaFile || !outputFile) {
+    console.error('Usage: npx tsx src/codegen.ts <views-module> <schema-file> <output-file>')
+    process.exit(1)
+  }
+  generate(viewsModule, schemaFile, outputFile).catch(err => {
+    console.error(err)
+    process.exit(1)
+  })
+}
+
 function routePatternToName(pattern: string): string {
   return pattern
     .split('/')

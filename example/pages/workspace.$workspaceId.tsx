@@ -1,9 +1,30 @@
 import React from 'react'
 import { Frame } from '../../src/react/Frame'
-import type { ShapeOf } from '../../src'
-import type { Routes } from '../views'
+import type { RouteViews } from '../generated/views.types'
 
-type Props = ShapeOf<Routes, '/workspace/:workspaceId'>
+export const shape = ({ workspace, channel, membership, member }: RouteViews['/workspace/:workspaceId']) => {
+  const members = membership.map(m => {
+    const u = member.find(u => u.memberId === m.memberId)
+    return {
+      userId: m.memberId,
+      name: u?.memberName ?? 'Unknown',
+      avatar: u?.memberAvatar ?? null,
+      role: m.memberRole,
+    }
+  })
+
+  return {
+    workspaceName: workspace[0]?.workspaceName ?? '',
+    channels: channel.map(c => ({
+      id: c.channelId,
+      name: c.channelName,
+      topic: c.channelTopic ?? null,
+    })),
+    members,
+  }
+}
+
+type Props = ReturnType<typeof shape>
 
 export default function Workspace({ workspaceName, channels, members }: Props) {
   const defaultChannel = channels[0]

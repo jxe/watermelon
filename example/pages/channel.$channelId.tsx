@@ -1,9 +1,30 @@
 import React from 'react'
 import { Frame } from '../../src/react/Frame'
-import type { ShapeOf } from '../../src'
-import type { Routes } from '../views'
+import type { RouteViews } from '../generated/views.types'
 
-type Props = ShapeOf<Routes, '/channel/:channelId'>
+export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
+  const messages = message
+    .map(m => {
+      const a = author.find(a => a.messageAuthorId === m.messageAuthorId)
+      return {
+        id: m.messageId,
+        body: m.messageBody,
+        createdAt: m.messageCreatedAt,
+        authorId: m.messageAuthorId,
+        authorName: a?.authorName ?? 'Unknown',
+        authorAvatar: a?.authorAvatar ?? null,
+      }
+    })
+    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
+
+  return {
+    channelName: channel[0]?.channelName ?? '',
+    topic: channel[0]?.channelTopic ?? null,
+    messages,
+  }
+}
+
+type Props = ReturnType<typeof shape>
 
 export default function Channel({ channelName, topic, messages }: Props) {
   return (

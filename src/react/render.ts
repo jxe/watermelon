@@ -5,10 +5,10 @@
 import React from 'react'
 import { renderToPipeableStream } from 'react-dom/server'
 import { Writable, PassThrough } from 'stream'
-import { RouteDef, matchRoute, executeRoute } from '../index'
+import { RouteDef, matchRoute, executeTuples } from '../index'
 import { Schema } from '../schema'
 import { FrameContext, FrameContextValue } from './context'
-import { resolvePageComponent } from './pages'
+import { resolvePageModule } from './pages'
 import { Shell } from './Shell'
 
 export interface RenderOptions {
@@ -34,8 +34,8 @@ export async function renderRoute(opts: RenderOptions): Promise<{
 }> {
   const { route, params, data, routes, prisma, schema, pagesDir } = opts
 
-  // Resolve the page component for this route
-  const pageModule = await resolvePageComponent(route.pattern, pagesDir)
+  // Resolve the page module (component + shape)
+  const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
   const Page = pageModule.default
 
   // Build the FrameContext for this render

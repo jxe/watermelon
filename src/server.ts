@@ -1,10 +1,11 @@
-// Hono HTTP server: wires matchRoute → executeRoute → JSON + streaming SSR.
+// Hono HTTP server: wires matchRoute → executeTuples → shape → JSON + streaming SSR.
 
 import { Hono } from 'hono'
 import { stream } from 'hono/streaming'
-import { RouteDef, matchRoute, executeRoute, compileRoutes } from './index'
+import { RouteDef, matchRoute, executeRoute, executeTuples, compileRoutes } from './index'
 import { Schema } from './schema'
 import { renderRoute } from './react/render'
+import { resolvePageModule } from './react/pages'
 
 export interface ServerOptions {
   routes: RouteDef[]
@@ -28,7 +29,13 @@ export function createServer(opts: ServerOptions): Hono {
     if (!match) {
       return c.json({ error: 'Not found' }, 404)
     }
-    const data = await executeRoute(match.route, match.params, prisma)
+
+    // Resolve the page module to get the shape function
+    if (!pagesDir) {
+      return c.json({ error: 'No pages directory configured' }, 500)
+    }
+    const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
+    const data = await executeRoute(match.route, match.params, prisma, pageModule.shape)
     return c.json(data)
   })
 
@@ -39,16 +46,17 @@ export function createServer(opts: ServerOptions): Hono {
       return c.json({ error: 'Not found' }, 404)
     }
 
-    const data = await executeRoute(match.route, match.params, prisma)
+    if (!pagesDir) {
+      return c.json({ error: 'No pages directory configured' }, 500)
+    }
+
+    // Resolve the page module (shape + component)
+    const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
+    const data = await executeRoute(match.route, match.params, prisma, pageModule.shape)
 
     // If client wants JSON, return it directly
     const accept = c.req.header('Accept') || ''
     if (accept.includes('application/json')) {
-      return c.json(data)
-    }
-
-    // If no pages directory configured, fall back to JSON
-    if (!pagesDir) {
       return c.json(data)
     }
 
@@ -85,7 +93,7 @@ export function createServer(opts: ServerOptions): Hono {
       })
     } catch (err) {
       console.error('SSR error:', err)
-      // Fall back to JSON if SSR fails (e.g., missing page component)
+      // Fall back to JSON if SSR fails
       return c.json(data)
     }
   })
