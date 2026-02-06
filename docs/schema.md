@@ -59,7 +59,7 @@ Route parameters arrive as strings from the URL. The query planner uses schema t
 
 ## Code Generation
 
-The codegen tool reads your routes file and Prisma schema, then generates TypeScript interfaces for type-safe shape functions.
+The codegen tool reads your routes file and Prisma schema, then generates TypeScript interfaces for type-safe page props.
 
 ### Running Codegen
 
@@ -127,10 +127,10 @@ export interface ChannelChannelId_MessageAutoShape {
 }
 ```
 
-5. **A `RouteAutoShapes` map** --- connects route patterns to their auto-shaped types
+5. **A `RouteProps` map** --- connects route patterns to their auto-shaped types
 
 ```typescript
-export interface RouteAutoShapes {
+export interface RouteProps {
   '/workspace/:workspaceId': WorkspaceWorkspaceIdAutoShape
   '/channel/:channelId': ChannelChannelIdAutoShape
   // ...
@@ -139,21 +139,12 @@ export interface RouteAutoShapes {
 
 ### Using Generated Types
 
-Import `RouteAutoShapes` in your page files to type auto-shaped props:
+Import `RouteProps` in your page files to type component props:
 
 ```typescript
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// Without shape function: use auto-shaped type directly
-type Props = RouteAutoShapes['/workspace/:workspaceId']
-export default function Workspace({ workspace, channel, membership }: Props) { ... }
-
-// With shape function: receives auto-shaped data, returns custom structure
-export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
-  ...data.channel,
-  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
-})
-type Props = ReturnType<typeof shape>
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
 
 The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
@@ -166,11 +157,10 @@ The type chain from schema to component props:
 Prisma schema (String, Int, Boolean, ...)
   -> codegen maps to TypeScript types (string, number, boolean, ...)
   -> auto-shape interfaces (column names as keys, nested children, schema types as values)
-  -> RouteAutoShapes['/pattern'] (component props or shape function input type)
-  -> ReturnType<typeof shape> (component props when using a custom shape)
+  -> RouteProps['/pattern'] (component props type)
 ```
 
-No manual type annotations needed beyond the `RouteAutoShapes` import.
+No manual type annotations needed beyond the `RouteProps` import.
 
 ### Typed Mutations
 

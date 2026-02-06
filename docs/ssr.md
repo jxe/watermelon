@@ -105,48 +105,41 @@ This collects all streamed chunks and concatenates them into a single string.
 
 After the server-rendered HTML loads, the client:
 
-1. **Read context** --- `window.__VIEWPOINT__` provides pattern, params, and initial data
+1. **Read context** --- `window.__VIEWPOINT__` provides pattern, params, tuples, rawRows, nestingTree, and clauseMeta
 2. **Load page module** --- dynamically imports the page component based on pattern
-3. **Bind mutations** --- patches the page's `mutations` export to POST to server endpoints
-4. **Hydrate** --- calls `hydrateRoot()` with a `LivePage` wrapper component
-5. **Subscribe** --- opens a WebSocket and subscribes to the current route
-6. **Discover frames** --- finds all `[data-frame-pattern]` elements and subscribes to their routes
+3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows, tuples)` + `shape()` client-side to confirm it matches server output
+4. **Hydrate** --- calls `hydrateRoot()` with an `App` component that creates a `TupleStore`
+5. **Bind mutations** --- patches the page's `mutations` export with the TupleStore for optimistic updates
+6. **Subscribe** --- opens a WebSocket and subscribes to the current route
 
 ```typescript
-// src/react/hydrate.ts
+// src/react/hydrate.ts (simplified)
 async function hydrate() {
-  const { pattern, params, data } = window.__VIEWPOINT__
+  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = window.__VIEWPOINT__
 
   const pageModule = await loadPageModule(pattern)
-  const Page = pageModule.default
+  const data = autoShape(nestingTree, rawRows, tuples)
 
-  if (pageModule.mutations) {
-    bindMutations(pageModule.mutations, pattern, params)
-  }
-
-  function LivePage() {
-    const liveData = useLiveData({ pattern, params, initialData: data })
-    return React.createElement(Page, liveData)
-  }
-
-  hydrateRoot(document.getElementById('root')!, React.createElement(LivePage))
-  subscribeToFrames()
+  initRouter(routes, { pattern, params, data, tuples, rawRows, nestingTree, clauseMeta, pageModule })
+  hydrateRoot(root, React.createElement(App))
 }
 ```
 
 ### useLiveData Hook
 
-The `LivePage` wrapper uses this hook to manage live data:
+The `App` component uses this hook to manage live data via a client-side TupleStore:
 
 ```typescript
-function useLiveData<T>({ pattern, params, initialData }): T
+function useLiveData(opts: {
+  pattern, params, tuples, rawRows, nestingTree, clauseMeta
+}): { data: any; tupleStore: TupleStore }
 ```
 
-- Initializes state with `initialData` (from SSR)
-- Opens a WebSocket connection to `/ws`
-- Subscribes to the route pattern + params
-- On `patch` message, updates state with new `shapedData`
-- Returns current data (initially SSR data, then live updates)
+- Creates a `TupleStore` from the initial tuples and nesting metadata
+- Subscribes to WebSocket for the route pattern + params
+- On `patch` message, calls `tupleStore.applyServerPatch()` with the new tuples/rawRows
+- The TupleStore runs `autoShape` locally and notifies React via `useSyncExternalStore`
+- Returns current auto-shaped data and the TupleStore (used by mutations for optimistic updates)
 
 ### Frame Discovery
 
@@ -188,8 +181,8 @@ After hydration, pages automatically receive updates:
 
 1. Server mutation triggers `pg_notify`
 2. PgListener receives notification, re-queries affected views
-3. WebSocket broadcasts new `shapedData` to subscribers
-4. `useLiveData` hook receives patch, updates React state
-5. Component re-renders with new data
+3. WebSocket broadcasts new tuples/rawRows to subscribers
+4. `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape` + `shape`
+5. Component re-renders with confirmed data
 
-No manual refetch or polling needed --- changes propagate automatically to all connected clients.
+For the mutation caller, the update is **optimistic** --- the UI updates instantly before step 1, and the server confirmation silently replaces the optimistic data. For other clients, the update arrives via WebSocket. No manual refetch or polling needed.

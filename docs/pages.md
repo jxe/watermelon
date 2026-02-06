@@ -1,10 +1,10 @@
-# Pages and Shape Functions
+# Pages
 
-Page components are the UI layer of Viewpoint. Each page module exports a **default component** that receives data as props, optional **mutations** for data modification, and an optional **shape function** for custom transforms like sorting or computed fields.
+Page components are the UI layer of Viewpoint. Each page module exports a **default component** that receives auto-shaped data as props, and optional **mutations** for data modification.
 
 ## Auto-Shape
 
-The framework automatically nests flat tuples into hierarchical JSON based on the join structure in your datalog view. This means most pages don't need a shape function at all --- the data arrives already nested with proper column names.
+The framework automatically nests flat tuples into hierarchical JSON based on the join structure in your datalog view. Data arrives already nested with proper column names.
 
 Given this view:
 
@@ -39,25 +39,23 @@ Key properties of auto-shape:
 
 ## Page Component Structure
 
-A minimal page module only needs a default component:
+A page module only needs a default component:
 
 ```typescript
 // pages/workspace.$workspaceId.tsx
 import React from 'react'
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-type Props = RouteAutoShapes['/workspace/:workspaceId']
-
-export default function Workspace({ workspace, channel, membership }: Props) {
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return <div>...</div>
 }
 ```
 
-For custom transforms, add an optional shape function:
+Any transforms like sorting can be done directly in the component:
 
 ```typescript
 // pages/channel.$channelId.tsx
-import { mutate, type RouteAutoShapes } from '../generated/views.types'
+import { mutate, type RouteProps } from '../generated/views.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -67,15 +65,8 @@ export const mutations = {
   ),
 }
 
-// Optional: custom shape for sorting (receives auto-shaped data)
-export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
-  ...data.channel,
-  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
-})
-
-type Props = ReturnType<typeof shape>
-
-export default function Channel({ id, name, topic, messages }: Props) {
+export default function Channel({ channel, message }: RouteProps['/channel/:channelId']) {
+  const messages = [...message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
   return <div>...</div>
 }
 ```
@@ -95,44 +86,14 @@ The framework tries extensions in order: `.tsx`, `.ts`, `.jsx`, `.js`.
 
 If you provide a `page` field in the route entry, that name is used instead of the auto-derived one.
 
-## Shape Functions (Optional)
-
-Shape functions are now **optional**. When present, they receive the auto-shaped data (not raw flat tuples) and can apply custom transforms:
-
-```typescript
-export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
-  ...data.channel,
-  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
-})
-```
-
-Shape functions are **pure**: `(autoShaped) => customShaped`. No side effects, no async, easy to test.
-
-### When You Need a Shape Function
-
-You only need a shape function when the auto-shaped structure isn't quite right for your component:
-
-- **Sorting** results (e.g., messages by timestamp)
-- **Computing derived fields** (e.g., formatting dates, combining fields)
-- **Restructuring** the auto-shaped output (e.g., merging a singleton clause's fields to the top level)
-
-When you don't need any of these, skip the shape export entirely and use auto-shaped data directly as props.
-
 ## Typing
 
-Import the generated `RouteAutoShapes` interface to type auto-shaped data:
+Import the generated `RouteProps` interface to type auto-shaped data:
 
 ```typescript
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// Without shape: use RouteAutoShapes directly as Props
-type Props = RouteAutoShapes['/workspace/:workspaceId']
-export default function Workspace({ workspace, channel, membership }: Props) { ... }
-
-// With shape: use ReturnType<typeof shape> as Props
-export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({ ... })
-type Props = ReturnType<typeof shape>
-export default function Channel(props: Props) { ... }
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
 
 The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
@@ -146,13 +107,13 @@ Page components can embed other routes inline using the `<Frame>` component. Thi
 ```tsx
 import { Frame } from 'viewpoint/react'
 
-export default function Workspace({ workspaceName, channels, members }: Props) {
-  const defaultChannel = channels[0]
+export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
+  const defaultChannel = channel[0]
 
   return (
     <div style={{ display: 'flex' }}>
       <nav>
-        <h2>{workspaceName}</h2>
+        <h2>{workspace?.name}</h2>
         {/* channel list, member list */}
       </nav>
       <main>
@@ -191,7 +152,7 @@ export const mutations = {
 Call mutations directly from event handlers:
 
 ```tsx
-export default function Channel({ messages }: Props) {
+export default function Channel({ channel, message }: RouteProps['/channel/:channelId']) {
   const [text, setText] = useState('')
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -214,24 +175,22 @@ See [Mutations](./mutations.md) for full documentation on the `mutate()` functio
 
 ## Full Example
 
-Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file using auto-shape (no shape function needed):
+Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file:
 
 ```typescript
 // pages/workspace.$workspaceId.tsx
 import React from 'react'
 import { Frame } from 'viewpoint/react'
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// No shape function needed — auto-shape provides nested data:
+// Auto-shape provides nested data:
 // {
 //   workspace: { id, name },
 //   channel: [{ id, workspaceId, name, topic }],
 //   membership: [{ id, workspaceId, userId, role, member: { id, name, avatar } }]
 // }
 
-type Props = RouteAutoShapes['/workspace/:workspaceId']
-
-export default function Workspace({ workspace, channel, membership }: Props) {
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   const defaultChannel = channel[0]
 
   return (

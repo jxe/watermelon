@@ -1,5 +1,5 @@
 // Client-side tuple store with optimistic update support.
-// Holds raw tuples + rawRows, runs autoShape + shape locally,
+// Holds raw tuples + rawRows, runs autoShape locally,
 // and exposes a useSyncExternalStore-compatible interface.
 
 import { autoShape } from '../autoShape'
@@ -26,7 +26,6 @@ export class TupleStore {
   private rawRows: Record<string, Record<string, any>[]>
   private nestingTree: ClientNestingTree
   private clauseMeta: ClauseMeta[]
-  private shapeFn?: (data: any) => any
   private optimisticOps: OptimisticOp[] = []
   private snapshot: any = null
   private listeners = new Set<() => void>()
@@ -36,13 +35,11 @@ export class TupleStore {
     rawRows: Record<string, Record<string, any>[]>
     nestingTree: ClientNestingTree
     clauseMeta: ClauseMeta[]
-    shapeFn?: (data: any) => any
   }) {
     this.tuples = opts.tuples
     this.rawRows = opts.rawRows
     this.nestingTree = opts.nestingTree
     this.clauseMeta = opts.clauseMeta
-    this.shapeFn = opts.shapeFn
     this.derive()
   }
 
@@ -110,13 +107,11 @@ export class TupleStore {
     rawRows: Record<string, Record<string, any>[]>
     nestingTree: ClientNestingTree
     clauseMeta: ClauseMeta[]
-    shapeFn?: (data: any) => any
   }): void {
     this.tuples = opts.tuples
     this.rawRows = opts.rawRows
     this.nestingTree = opts.nestingTree
     this.clauseMeta = opts.clauseMeta
-    this.shapeFn = opts.shapeFn
     this.optimisticOps = []
     this.derive()
   }
@@ -291,9 +286,8 @@ export class TupleStore {
       }
     }
 
-    // Run autoShape + optional shape function
-    const autoShaped = autoShape(this.nestingTree, mergedRawRows, mergedTuples)
-    this.snapshot = this.shapeFn ? this.shapeFn(autoShaped) : autoShaped
+    // Run autoShape
+    this.snapshot = autoShape(this.nestingTree, mergedRawRows, mergedTuples)
 
     // Notify subscribers
     for (const listener of this.listeners) {

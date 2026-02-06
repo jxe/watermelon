@@ -1,11 +1,7 @@
 import React from 'react'
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// No shape function needed — auto-shape provides nested data directly.
-
-type Props = RouteAutoShapes['/user/:userId']
-
-export default function UserProfile({ user, membership }: Props) {
+export default function UserProfile({ user, membership }: RouteProps['/user/:userId']) {
   return (
     <div style={{ maxWidth: 480, margin: '2em auto', fontFamily: 'sans-serif' }}>
       {/* Profile header */}

@@ -127,9 +127,8 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
       return
     }
 
-    // Compute shaped data client-side
-    const autoShaped = autoShape(json.nestingTree, json.rawRows, json.tuples)
-    const data = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
+    // Compute auto-shaped data client-side
+    const data = autoShape(json.nestingTree, json.rawRows, json.tuples)
 
     currentState = {
       pattern: match.route.pattern,
@@ -176,9 +175,8 @@ async function performNavigation(href: string, isPopState: boolean): Promise<voi
 
     const json = await res.json()
 
-    // Compute shaped data client-side
-    const autoShaped = autoShape(json.nestingTree, json.rawRows, json.tuples)
-    const data = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
+    // Compute auto-shaped data client-side
+    const data = autoShape(json.nestingTree, json.rawRows, json.tuples)
 
     currentState = {
       pattern: match.route.pattern,

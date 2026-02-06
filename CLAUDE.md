@@ -8,9 +8,9 @@ Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
 1. **A Prisma schema** — ground truth for your data model
 2. **A single `routes.ts` file** — defines ALL routes, each with a **datalog-style view** (tagged template) declaring which tuples to fetch and how they join
-3. **Page components** in `pages/` — React components that receive auto-shaped nested data as props, with optional co-located mutations and optional shape functions for custom transforms
+3. **Page components** in `pages/` — React components that receive auto-shaped nested data as props, with optional co-located mutations
 
-The framework handles: parsing the datalog → compiling to Prisma queries → executing joins in topological order → auto-shaping flat tuples into nested JSON → optionally applying a custom shape function → rendering the page component via streaming SSR → pushing live updates to connected clients via WebSocket.
+The framework handles: parsing the datalog → compiling to Prisma queries → executing joins in topological order → auto-shaping flat tuples into nested JSON → rendering the page component via streaming SSR → pushing live updates to connected clients via WebSocket.
 
 ## Architecture
 
@@ -19,33 +19,36 @@ schema.prisma → Schema Parser → type info + PK detection
                                     ↓
 routes.ts (datalog views) → View Parser → Query Planner → Prisma findMany calls
                                     ↓                               ↓
-                         RouteAutoShapes types            flat tuples (per clause)
+                         RouteProps types                flat tuples (per clause)
                                     ↓                               ↓
                               pages/*.tsx              autoShape (nesting tree)
                               (typed props)                         ↓
                                     ↓                      nested JSON data
                               mutations export                      ↓
-                                    ↓               [optional shape fn] → final data
-                              auto POST endpoints                   ↓
-                                                    renderToPipeableStream (SSR + Frame)
+                                    ↓                               ↓
+                              auto POST endpoints   renderToPipeableStream (SSR + Frame)
                                                                     ↓
                               client hydration ←  TupleCache stores result
                                     ↓                               ↓
-                              WS broadcast   ←   pg_notify → PgListener → cache diff
+                              TupleStore     ←   WS tuples  ← pg_notify → PgListener
+                              (tuples + optimistic layer)
+                                    ↓
+                              autoShape (client-side) → re-render
+                              (instant for mutations via optimistic updates)
 ```
 
 ### Key Design Decisions
 
-- **Datalog for queries, auto-shape for nesting, TypeScript for custom transforms.** The view (what tuples to fetch) is relational — datalog fits. The nesting (how to build the hierarchy) is derived automatically from the join graph. Custom transforms (sorting, computed fields) use TypeScript.
+- **Datalog for queries, auto-shape for nesting.** The view (what tuples to fetch) is relational — datalog fits. The nesting (how to build the hierarchy) is derived automatically from the join graph. Any custom transforms (sorting, computed fields) happen in the component.
 - **Auto-shape from join structure.** The framework builds a nesting tree from shared variables in the datalog, infers cardinality from the schema (PK-filtered = singular, otherwise = array), and nests flat tuples into hierarchical JSON automatically. Field names use column names from the schema, not variable names.
-- **Shape functions are optional.** When present, they receive auto-shaped data and apply custom transforms: `(autoShaped) => customShaped`. Pure, no side effects, easy to test.
 - **Joins compile to sequential Prisma queries.** Rather than building raw SQL joins, we resolve join dependencies topologically and execute a series of `findMany` calls, feeding results forward. Simpler, and Prisma handles the SQL.
-- **Spread props.** Page components destructure shaped data directly: `({ user, posts }: Props)`.
+- **Spread props.** Page components destructure auto-shaped data directly: `({ user, posts }: RouteProps['/...'])`.
 - **Streaming SSR.** `renderToPipeableStream` sends the HTML shell immediately. Frame components are Suspense boundaries that stream in as their sub-routes resolve.
 - **Frame = composable routes.** `<Frame src="/other/route" />` embeds another route inline. During SSR, the sub-route's full pipeline runs server-side. No iframes.
 - **Case-insensitive model lookup.** Views use lowercase (`user`, `post`), schema uses PascalCase (`User`, `Post`). The framework resolves this.
-- **Isomorphic mutations.** Mutations declared in page files work server-side (direct Prisma + pg_notify) and client-side (POST to auto-registered endpoint).
-- **Automatic live updates.** Mutations trigger pg_notify → PgListener → cache diff → WS broadcast → client re-render.
+- **Isomorphic mutations with optimistic updates.** Mutations declared in page files work server-side (direct Prisma + pg_notify) and client-side (optimistic local update + POST to auto-registered endpoint). The framework derives optimistic tuples from the mutation descriptor automatically.
+- **Client-side tuple store.** The client holds raw tuples + nesting tree metadata, runs autoShape locally. This enables optimistic updates (immediate UI feedback) and efficient live updates (server sends tuples, client re-shapes).
+- **Automatic live updates.** Mutations trigger pg_notify → PgListener → cache diff → WS broadcast tuples → client TupleStore reconciles optimistic ops → autoShape → re-render.
 
 ## Project Structure
 
@@ -71,7 +74,8 @@ src/
     context.ts     — FrameContext for sub-route resolution during SSR
     pages.ts       — Route pattern → page component filename resolver
     hydrate.ts     — Client-side hydration with live updates and frame subscriptions
-    useLiveData.ts — React hook for WebSocket subscription and state management
+    tupleStore.ts  — Client-side tuple store with optimistic update support
+    useLiveData.ts — React hook for TupleStore + WebSocket subscription
     useMutations.ts — React hook for typed mutation calls
     index.ts       — React module exports
 
@@ -96,8 +100,9 @@ test/
 docs/
   README.md        — Documentation index
   routes.md        — Route definitions and view syntax
-  pages.md         — Page components and shape functions
+  pages.md         — Page components
   mutations.md     — Isomorphic mutations
+  optimistic-updates.md — Automatic optimistic mutations and client-side tuple store
   live-updates.md  — Change notification and WebSocket updates
   frames.md        — Composable route embedding
   ssr.md           — Streaming SSR and hydration

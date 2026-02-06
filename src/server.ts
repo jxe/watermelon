@@ -1,4 +1,4 @@
-// Hono HTTP server: wires matchRoute → executeTuples → shape → JSON + streaming SSR.
+// Hono HTTP server: wires matchRoute → executeTuples → autoShape → JSON + streaming SSR.
 // Optionally integrates tuple cache, mutation endpoints, and PgListener.
 
 import * as fs from 'fs'
@@ -74,8 +74,7 @@ export function createServer(opts: ServerOptions): ServerResult {
 
   async function executeWithCache(
     route: RouteDef,
-    params: Record<string, string>,
-    shape?: (data: any) => any
+    params: Record<string, string>
   ): Promise<ExecuteResult> {
     if (cache) {
       const key = { pattern: route.pattern, params }
@@ -83,15 +82,13 @@ export function createServer(opts: ServerOptions): ServerResult {
       if (cached) return { data: cached.shapedData, tuples: cached.tuples, rawRows: cached.rawRows }
 
       const { tuples, rawRows } = await executeTuples(route, params, prisma)
-      const autoShaped = autoShape(route.nestingTree!, rawRows, tuples)
-      const data = shape ? shape(autoShaped) : autoShaped
+      const data = autoShape(route.nestingTree!, rawRows, tuples)
       const resolvedBindings = buildResolvedBindings(route, params)
       cache.set(key, route.data.parsed.tables, tuples, rawRows, data, resolvedBindings)
       return { data, tuples, rawRows }
     }
     const { tuples, rawRows } = await executeTuples(route, params, prisma)
-    const autoShaped = autoShape(route.nestingTree!, rawRows, tuples)
-    const data = shape ? shape(autoShaped) : autoShaped
+    const data = autoShape(route.nestingTree!, rawRows, tuples)
     return { data, tuples, rawRows }
   }
 
@@ -139,8 +136,7 @@ export function createServer(opts: ServerOptions): ServerResult {
     if (!pagesDir) {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
-    const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const result = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
+    const result = await executeWithCache(match.route, match.params)
     return c.json({
       data: result.data,
       tuples: result.tuples,
@@ -177,8 +173,7 @@ export function createServer(opts: ServerOptions): ServerResult {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
 
-    const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const result = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
+    const result = await executeWithCache(match.route, match.params)
 
     // If client wants JSON, return it directly
     const accept = c.req.header('Accept') || ''
@@ -235,7 +230,7 @@ export function createServer(opts: ServerOptions): ServerResult {
 
   // ── PgListener setup ──────────────────────────────────────────────
 
-  if (cache && connectionString && pagesDir) {
+  if (cache && connectionString) {
     // Collect all tables from all routes
     const allTables = new Set<string>()
     for (const route of routes) {
@@ -250,7 +245,6 @@ export function createServer(opts: ServerOptions): ServerResult {
       routes,
       prisma,
       schema,
-      pagesDir,
       onDiff: (keyStr, view, diff) => {
         wsServer?.broadcastDiff(keyStr, view, diff)
       },

@@ -13,7 +13,6 @@ export interface LiveDataOptions {
   rawRows: Record<string, Record<string, any>[]>
   nestingTree: ClientNestingTree
   clauseMeta: ClauseMeta[]
-  shapeFn?: (data: any) => any
 }
 
 export interface LiveDataResult {
@@ -22,18 +21,18 @@ export interface LiveDataResult {
 }
 
 export function useLiveData(opts: LiveDataOptions): LiveDataResult {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta, shapeFn } = opts
+  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = opts
   const paramsKey = JSON.stringify(params)
 
   // Create or reinitialize the TupleStore
   const storeRef = useRef<TupleStore | null>(null)
   if (!storeRef.current) {
-    storeRef.current = new TupleStore({ tuples, rawRows, nestingTree, clauseMeta, shapeFn })
+    storeRef.current = new TupleStore({ tuples, rawRows, nestingTree, clauseMeta })
   }
 
   // Reinitialize when route changes (navigation)
   useEffect(() => {
-    storeRef.current!.reinitialize({ tuples, rawRows, nestingTree, clauseMeta, shapeFn })
+    storeRef.current!.reinitialize({ tuples, rawRows, nestingTree, clauseMeta })
   }, [pattern, paramsKey])
 
   // Subscribe to WS for server patches

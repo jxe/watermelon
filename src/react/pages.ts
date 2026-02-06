@@ -17,15 +17,13 @@ export function patternToFilename(pattern: string): string {
 
 export interface PageModule {
   default: React.ComponentType<any>
-  shape?: (data: any) => any
   mutations?: Record<string, any>
 }
 
 /**
  * Resolve a route pattern to its page module.
- * Returns the module's default export (component) and optional named shape export.
+ * Returns the module's default export (component) and optional named mutations export.
  * If customPage is set, uses that as the filename instead of deriving from pattern.
- * shape is now optional — when absent, auto-shape is used directly as props.
  */
 export async function resolvePageModule(
   pattern: string,

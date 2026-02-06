@@ -53,21 +53,17 @@ export async function executeTuples(
   return executePlan(route.queryPlan, prisma, params)
 }
 
-// Execute a matched route: run queries + apply shape, return shaped result.
-// If shape is provided, auto-shape is applied first and then passed to shape.
-// If shape is omitted, auto-shape result is returned directly.
+// Execute a matched route: run queries + auto-shape, return nested result.
 export async function executeRoute(
   route: RouteDef,
   params: Record<string, string>,
-  prisma: any,
-  shape?: (data: any) => any
+  prisma: any
 ): Promise<any> {
   const { tuples, rawRows } = await executeTuples(route, params, prisma)
   if (!route.nestingTree) {
     throw new Error(`Route ${route.pattern} not compiled — call compileRoutes first`)
   }
-  const shaped = autoShape(route.nestingTree, rawRows, tuples)
-  return shape ? shape(shaped) : shaped
+  return autoShape(route.nestingTree, rawRows, tuples)
 }
 
 export { buildNestingTree, autoShape, serializeNestingTree, buildClauseMeta } from './autoShape'

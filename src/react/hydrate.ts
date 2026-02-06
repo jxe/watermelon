@@ -23,7 +23,6 @@ function App() {
   const Page = pageModule.default
   const { data, tupleStore } = useLiveData({
     pattern, params, tuples, rawRows, nestingTree, clauseMeta,
-    shapeFn: pageModule.shape,
   })
 
   // Bind mutations with tupleStore for optimistic updates
@@ -48,9 +47,8 @@ async function hydrate() {
     return
   }
 
-  // Compute initial shaped data client-side (matches what server rendered)
-  const autoShaped = autoShape(nestingTree, rawRows, tuples)
-  const data = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
+  // Compute initial auto-shaped data client-side (matches what server rendered)
+  const data = autoShape(nestingTree, rawRows, tuples)
 
   // Initialize the client-side router with current route state
   initRouter(routes, {

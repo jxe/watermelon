@@ -200,23 +200,17 @@ export default routes({
 ```tsx
 // pages/workspace.$workspaceId.tsx
 import { Frame } from 'viewpoint/react'
+import type { RouteProps } from '../generated/views.types'
 
-export const shape = ({ workspace, channel }) => ({
-  workspaceName: workspace[0]?.workspaceName ?? '',
-  channels: channel.map(c => ({ id: c.channelId, name: c.channelName })),
-})
-
-type Props = ReturnType<typeof shape>
-
-export default function Workspace({ workspaceName, channels }: Props) {
-  const defaultChannel = channels[0]
+export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
+  const defaultChannel = channel[0]
 
   return (
     <div style={{ display: 'flex' }}>
       <nav>
-        <h2>{workspaceName}</h2>
+        <h2>{workspace?.name}</h2>
         <ul>
-          {channels.map(ch => (
+          {channel.map(ch => (
             <li key={ch.id}># {ch.name}</li>
           ))}
         </ul>

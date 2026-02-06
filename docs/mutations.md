@@ -8,7 +8,7 @@ Export a `mutations` object from your page file alongside `shape` and the defaul
 
 ```typescript
 // pages/channel.$channelId.tsx
-import { mutate, type RouteViews } from '../generated/views.types'
+import { mutate, type RouteProps } from '../generated/views.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -18,11 +18,7 @@ export const mutations = {
   ),
 }
 
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  // ...
-}
-
-export default function Channel(props) {
+export default function Channel({ channel, message }: RouteProps['/channel/:channelId']) {
   // ...
 }
 ```
@@ -103,30 +99,43 @@ The endpoint:
 
 ### Client-Side
 
-During hydration, `bindMutations()` patches each mutation so calling it POSTs to the auto-registered endpoint:
+During hydration, `bindMutations()` patches each mutation so calling it both applies an **optimistic update** and POSTs to the auto-registered endpoint:
 
 ```typescript
 // What happens when you call mutations.sendMessage({ body: 'Hello' })
-fetch('/api/channel/ch-1/sendMessage', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ body: 'Hello', authorId: 'user-1' }),
-})
+// 1. Optimistic: TupleStore inserts a new message tuple immediately
+// 2. POST: fetch('/api/channel/ch-1/sendMessage', { body, authorId })
+// 3. On error: optimistic tuple is rolled back
 ```
 
-The route params (e.g., `channelId: 'ch-1'`) come from the hydration context --- you only pass the user input.
+The route params (e.g., `channelId: 'ch-1'`) come from the hydration context --- you only pass the user input. The TupleStore is provided automatically by the framework during hydration.
+
+## Optimistic Updates
+
+Mutations are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server responds:
+
+1. The framework derives a tuple from your `argsFn` result and inserts it into the local tuple store
+2. `autoShape` + your `shape` function run client-side, producing updated props
+3. React re-renders immediately with the new data visible
+4. The POST to the server happens in parallel
+5. When the server confirms via WebSocket, the optimistic data is silently replaced with real data
+
+If the POST fails, the optimistic change is automatically rolled back.
+
+See [Optimistic Updates](./optimistic-updates.md) for the full details on reconciliation, error handling, and known limitations.
 
 ## Live Updates
 
-After a mutation executes:
+After a mutation executes on the server:
 
 1. **pg_notify** sends a notification on `viewpoint_<table>` with the affected row data
 2. **PgListener** receives the notification and checks which cached views might be affected
 3. Affected views are re-queried and diffed against the cache
-4. **WebSocket** broadcasts the updated `shapedData` to subscribed clients
-5. Clients re-render with the new data
+4. **WebSocket** broadcasts the updated tuples to subscribed clients
+5. The client's **TupleStore** applies the server patch, reconciles any pending optimistic ops, and re-derives shaped data via `autoShape` + `shape`
+6. React re-renders with the confirmed data
 
-This means after `sendMessage()` resolves, the new message automatically appears for all users viewing that channel --- no manual refetch needed.
+This means after `sendMessage()` resolves, the new message automatically appears for **all** users viewing that channel --- the sender saw it immediately (optimistic), and other users see it as soon as the WebSocket patch arrives.
 
 ## Mutation Operations
 

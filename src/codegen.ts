@@ -190,7 +190,7 @@ export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: 
   routeMap.push('')
 
   const autoShapeMap: string[] = []
-  autoShapeMap.push('export interface RouteAutoShapes {')
+  autoShapeMap.push('export interface RouteProps {')
   for (const route of routes) {
     const name = routePatternToName(route.routePattern)
     autoShapeMap.push(`  '${route.routePattern}': ${name}AutoShape`)

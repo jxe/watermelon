@@ -1,12 +1,8 @@
 import React from 'react'
 import { Frame } from '../../src/react/Frame'
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// No shape function needed — auto-shape provides nested data directly.
-
-type Props = RouteAutoShapes['/workspace/:workspaceId']
-
-export default function Workspace({ workspace, channel, membership }: Props) {
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   const defaultChannel = channel[0]
 
   return (

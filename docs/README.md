@@ -39,6 +39,7 @@ Every route is accessible multiple ways:
 - [Routes and Views](./routes.md) --- route definitions, URL patterns, datalog view syntax, joins, tuple output, and server setup
 - [Pages and Shape Functions](./pages.md) --- page component structure, shape functions, typing, mutations, and embedding with Frame
 - [Mutations](./mutations.md) --- isomorphic mutations, the `mutate()` function, type safety, and live update integration
+- [Optimistic Updates](./optimistic-updates.md) --- automatic optimistic mutations, client-side tuple store, reconciliation, and rollback
 - [Live Updates](./live-updates.md) --- change notification, caching, diffing, WebSocket broadcast, and client hydration
 - [Frames](./frames.md) --- composable route embedding with `<Frame>`, nesting, streaming behavior, live updates, and safety features
 - [Streaming SSR](./ssr.md) --- how pages render, the Shell, Suspense boundaries, client hydration, and the rendering pipeline
@@ -68,7 +69,8 @@ src/
     context.ts     - FrameContext for sub-route resolution during SSR
     pages.ts       - Route pattern to page component resolver
     hydrate.ts     - Client-side hydration with live updates
-    useLiveData.ts - React hook for WebSocket subscription and state
+    tupleStore.ts  - Client-side tuple store with optimistic update support
+    useLiveData.ts - React hook for TupleStore + WebSocket subscription
     useMutations.ts - React hook for typed mutation calls
 
 example/
@@ -102,7 +104,10 @@ routes.ts (datalog views) --> View Parser --> Query Planner --> Prisma findMany 
                                        |                            |
                                        +----> hydrate.ts (client)   |
                                               |                     |
-                                       useLiveData (WS sub) <-- pg_notify --> PgListener
-                                              |                                   |
-                                       live re-render <------- WS broadcast <----+
+                                       TupleStore (tuples +  <-- pg_notify --> PgListener
+                                        optimistic layer)                          |
+                                              |                                    |
+                                       autoShape + shape   <--- WS tuples  <------+
+                                              |
+                                       live re-render (instant for mutations via optimistic updates)
 ```

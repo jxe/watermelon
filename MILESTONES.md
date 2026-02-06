@@ -1,11 +1,8 @@
 # Milestones
 
-## Milestone 1 —
+## Milestone 1 — Basic functionality
 
-- [ ] remove shape concept. autoShape is all; what was in shape can be moved into the component
 - [ ] I'm not so sure the client side tuplestores and wireformat stuff for updating and so on is right
-
----
 
 ## Milestone 2 — Vite Plugin & other improvements
 

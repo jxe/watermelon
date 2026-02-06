@@ -1,5 +1,5 @@
 // End-to-end test: parses the schema + views, builds query plans,
-// executes against a mock Prisma client, and tests auto-shape + optional shape functions.
+// executes against a mock Prisma client, and tests auto-shape.
 
 import * as fs from 'fs'
 import * as path from 'path'
@@ -13,9 +13,6 @@ import {
   parseView,
 } from '../src'
 import viewRoutes from '../example/routes'
-
-// Import the channel shape (the only page that still has a custom shape)
-import { shape as channelShape } from '../example/pages/channel.$channelId'
 
 // ── Load and parse schema ────────────────────────────────────────
 const schemaSource = fs.readFileSync(
@@ -158,9 +155,9 @@ async function testWorkspace() {
   console.log(JSON.stringify(result, null, 2))
 }
 
-// ── Test: channel chat (auto-shape + custom shape for sorting) ───
+// ── Test: channel chat (auto-shape) ──────────────────────────────
 async function testChannel() {
-  console.log('\n=== Test: /channel/ch-general (auto-shape + sort) ===')
+  console.log('\n=== Test: /channel/ch-general (auto-shape) ===')
 
   const match = matchRoute('/channel/ch-general', viewRoutes)
   if (!match) {
@@ -171,8 +168,7 @@ async function testChannel() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  // Channel has a custom shape that sorts messages
-  const result = await executeRoute(match.route, match.params, mockPrisma, channelShape)
+  const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }

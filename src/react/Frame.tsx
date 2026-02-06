@@ -41,12 +41,12 @@ async function resolveFrame(
     import('./pages'),
   ])
 
-  // Resolve the sub-route's page module (shape + component)
+  // Resolve the sub-route's page module (component + mutations)
   const pageModule = await resolvePageModule(match.route.pattern, ctx.pagesDir, match.route.page)
   const SubPage = pageModule.default
 
-  // Execute the sub-route's view + shape
-  const data = await executeRoute(match.route, match.params, ctx.prisma, pageModule.shape)
+  // Execute the sub-route's view + auto-shape
+  const data = await executeRoute(match.route, match.params, ctx.prisma)
 
   // Create a child FrameContext with incremented depth and updated frame stack
   const childCtx: FrameContextValue = {
@@ -133,7 +133,6 @@ function ClientFrame({ src, fallback }: FrameProps) {
         rawRows: json.rawRows,
         nestingTree: json.nestingTree,
         clauseMeta: json.clauseMeta,
-        shapeFn: pageModule.shape,
       })
 
       if (pageModule.mutations) {

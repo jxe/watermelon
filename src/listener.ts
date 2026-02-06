@@ -9,7 +9,6 @@ import { TupleCache, CachedView, ResolvedClauseBindings } from './cache'
 import { diffTuples, TupleDiff, hasDiffChanges } from './diff'
 import { RouteDef, executeTuples, autoShape } from './index'
 import { Schema } from './schema'
-import { resolvePageModule } from './react/pages'
 
 export interface ListenerOptions {
   connectionString: string
@@ -17,7 +16,6 @@ export interface ListenerOptions {
   routes: RouteDef[]
   prisma: any
   schema: Schema
-  pagesDir: string
   onDiff: (keyStr: string, view: CachedView, diff: Record<string, TupleDiff>) => void
 }
 
@@ -119,10 +117,8 @@ export class PgListener {
 
     if (!hasChanges) return
 
-    // Auto-shape then optionally apply custom shape function
-    const autoShaped = autoShape(route.nestingTree!, newRawRows, newTuples)
-    const pageModule = await resolvePageModule(route.pattern, this.opts.pagesDir, route.page)
-    const newShaped = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
+    // Auto-shape the new data
+    const newShaped = autoShape(route.nestingTree!, newRawRows, newTuples)
 
     // Update the cache
     this.opts.cache.set(

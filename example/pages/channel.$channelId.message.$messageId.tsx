@@ -1,12 +1,8 @@
 import React from 'react'
 import { Frame } from '../../src/react/Frame'
-import type { RouteAutoShapes } from '../generated/views.types'
+import type { RouteProps } from '../generated/views.types'
 
-// No shape function needed — auto-shape provides nested data directly.
-
-type Props = RouteAutoShapes['/channel/:channelId/message/:messageId']
-
-export default function MessageDetail({ channel, message }: Props) {
+export default function MessageDetail({ channel, message }: RouteProps['/channel/:channelId/message/:messageId']) {
   const authorName = message?.author?.name ?? 'Unknown'
   const authorAvatar = message?.author?.avatar ?? null
 
