@@ -19,9 +19,13 @@
 
 ## Milestone 4 — Vite Plugin & other improvements
 
+- Improve the format of 'view' inside routes.ts to be more concise, by allowing a shorthand of just listing column names if they don't need to match each other
+- **Vite plugin**: formalize the framework as a Vite plugin
+
+## Milestone 5 — Other Improvements
+
 - Consider using the fetch-router from github.com/remix-run/remix/ on both server and client for routing, instead of our custom implementation
 - Consider droping hono for node-fetch-server
-- **Vite plugin**: formalize the framework as a Vite plugin
 
 ## Someday Maybe
 

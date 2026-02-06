@@ -56,10 +56,13 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     data,
   }
 
+  // Minimal route table for client-side matching (patterns only)
+  const clientRoutes = routes.map(r => ({ pattern: r.pattern }))
+
   // Build the React element tree
   const element = React.createElement(
     Shell,
-    { routeData, clientScript },
+    { routeData, clientScript, routes: clientRoutes },
     React.createElement(
       FrameContext.Provider,
       { value: frameCtx },

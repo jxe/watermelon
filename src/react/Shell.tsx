@@ -9,12 +9,13 @@ export interface RouteData {
 }
 
 export interface ShellProps {
-  children: React.ReactNode
+  children?: React.ReactNode
   routeData?: RouteData
   clientScript?: string  // path to Vite-built client bundle
+  routes?: Array<{ pattern: string }>  // route patterns for client-side matching
 }
 
-export function Shell({ children, routeData, clientScript }: ShellProps) {
+export function Shell({ children, routeData, clientScript, routes }: ShellProps) {
   return (
     <html>
       <head>
@@ -23,9 +24,10 @@ export function Shell({ children, routeData, clientScript }: ShellProps) {
       </head>
       <body>
         <div id="root">{children}</div>
-        {routeData && (
+        {(routeData || routes) && (
           <script dangerouslySetInnerHTML={{ __html:
-            `window.__VIEWPOINT__=${JSON.stringify(routeData)}`
+            (routeData ? `window.__VIEWPOINT__=${JSON.stringify(routeData)};` : '') +
+            (routes ? `window.__VIEWPOINT_ROUTES__=${JSON.stringify(routes)};` : '')
           }} />
         )}
         {clientScript && (

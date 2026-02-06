@@ -1,7 +1,8 @@
-// Client hook: subscribes to a route via WebSocket and updates state
-// when the server pushes new shaped data.
+// Client hook: subscribes to a route via the shared WebSocket manager
+// and updates state when the server pushes new shaped data.
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
+import { wsManager } from './wsManager'
 
 export interface LiveDataOptions {
   pattern: string
@@ -12,38 +13,18 @@ export interface LiveDataOptions {
 export function useLiveData<T>(opts: LiveDataOptions): T {
   const { pattern, params, initialData } = opts
   const [data, setData] = useState<T>(initialData)
-  const wsRef = useRef<WebSocket | null>(null)
   const paramsKey = JSON.stringify(params)
 
+  // Sync initialData when route changes (navigation)
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`)
-    wsRef.current = ws
+    setData(initialData)
+  }, [pattern, paramsKey])
 
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'subscribe', pattern, params }))
-    }
-
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data)
-        if (msg.type === 'patch' && msg.pattern === pattern) {
-          setData(msg.shapedData)
-        }
-      } catch {
-        // ignore malformed messages
-      }
-    }
-
-    ws.onclose = () => {
-      wsRef.current = null
-    }
-
-    return () => {
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close()
-      }
-    }
+  // Subscribe via shared WS manager
+  useEffect(() => {
+    return wsManager.subscribe(pattern, params, (shapedData) => {
+      setData(shapedData)
+    })
   }, [pattern, paramsKey])
 
   return data

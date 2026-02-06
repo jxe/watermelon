@@ -1,13 +1,13 @@
 // Frame component: embeds another route's rendered content inline.
 // During SSR, Frame uses React 19's `use()` to trigger Suspense boundaries,
 // allowing the outer page to stream while frames resolve their data concurrently.
-// On the client, Frame renders a placeholder div with data attributes
-// that the hydration script uses to set up live update subscriptions.
+// On the client, Frame fetches data from the /api/* endpoint, loads the page
+// module, subscribes to live updates, and renders the sub-page component.
 //
 // Usage in a page component:
 //   <Frame src="/user/123/posts" fallback={<p>Loading...</p>} />
 
-import React, { use, useContext, Suspense } from 'react'
+import React, { use, useContext, useState, useEffect, Suspense } from 'react'
 import { matchRoute } from '../routes'
 import { FrameContext, FrameContextValue, MAX_FRAME_DEPTH } from './context'
 
@@ -89,13 +89,96 @@ function FrameInner({ src, ctx }: { src: string; ctx: FrameContextValue }) {
 }
 
 /**
+ * Client-side Frame: fetches data from /api/*, loads the page module,
+ * renders the sub-page, and subscribes to live updates.
+ */
+function ClientFrame({ src, fallback }: FrameProps) {
+  const [state, setState] = useState<{ data: any; pageModule: any } | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setState(null)
+
+    async function load() {
+      // Dynamic imports to avoid pulling these into the SSR bundle unconditionally
+      const [{ matchRoute: match }, { loadPageModule }, { bindMutations }] = await Promise.all([
+        import('../routes'),
+        import('./pageModules'),
+        import('../mutations'),
+      ])
+
+      const routes = window.__VIEWPOINT_ROUTES__ ?? []
+      const m = match(src, routes as any)
+      if (!m || cancelled) return
+
+      const res = await fetch('/api' + src)
+      if (!res.ok || cancelled) return
+      const data = await res.json()
+
+      const pageModule = await loadPageModule(m.route.pattern)
+      if (!pageModule || cancelled) return
+
+      if (pageModule.mutations) {
+        bindMutations(pageModule.mutations, m.route.pattern, m.params)
+      }
+
+      setState({ data, pageModule })
+      setLoading(false)
+    }
+
+    load()
+    return () => { cancelled = true }
+  }, [src])
+
+  // Subscribe to live updates for this frame's route
+  useEffect(() => {
+    if (!state) return
+
+    let unsub: (() => void) | undefined
+
+    async function setupSubscription() {
+      const [{ matchRoute: match }, { wsManager }] = await Promise.all([
+        import('../routes'),
+        import('./wsManager'),
+      ])
+
+      const routes = window.__VIEWPOINT_ROUTES__ ?? []
+      const m = match(src, routes as any)
+      if (!m) return
+
+      unsub = wsManager.subscribe(
+        m.route.pattern,
+        m.params,
+        (shapedData) => setState(prev => prev ? { ...prev, data: shapedData } : prev)
+      )
+    }
+
+    setupSubscription()
+    return () => { unsub?.() }
+  }, [src, state?.pageModule])
+
+  if (loading || !state) {
+    return React.createElement('div', { 'data-frame-src': src }, fallback ?? null)
+  }
+
+  const Page = state.pageModule.default
+  return React.createElement('div', { 'data-frame-src': src },
+    React.createElement(Page, state.data)
+  )
+}
+
+/**
  * Frame component: embeds another route's content inline.
  *
  * During SSR with streaming, the Frame wraps its content in a Suspense boundary.
  * The outer page shell streams immediately, and each Frame streams in as its
  * sub-route data resolves.
  *
- * Safety checks:
+ * On the client, Frame fetches data from the API and renders the sub-page.
+ *
+ * Safety checks (server-side):
  * - Circular reference detection (src already in the render stack)
  * - Maximum nesting depth (prevents infinite recursion)
  */
@@ -103,11 +186,8 @@ export function Frame({ src, fallback }: FrameProps) {
   const ctx = useContext(FrameContext)
 
   if (!ctx) {
-    // No FrameContext — we're probably on the client without SSR context
-    return React.createElement('div', {
-      'data-frame-src': src,
-      'data-frame-error': 'no-context',
-    }, fallback ?? null)
+    // Client-side: fetch data and render
+    return React.createElement(ClientFrame, { src, fallback })
   }
 
   // Circular reference detection
