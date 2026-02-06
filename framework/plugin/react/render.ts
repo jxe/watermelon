@@ -8,7 +8,7 @@ import { Writable, PassThrough } from 'stream'
 import { RouteDef } from '../../runtime/routes'
 import type { Schema } from '../../build/schema'
 import { FrameContext, FrameContextValue } from '../../runtime/react/context'
-import { resolvePageModule } from './pages'
+import { resolvePageModule, type ModuleLoader } from './pages'
 import { Shell } from './Shell'
 
 import type { ClientNestingTree, ClauseMeta } from '../../runtime/autoShape'
@@ -27,6 +27,8 @@ export interface RenderOptions {
   pagesDir: string
   clientScript?: string       // path to Vite-built client bundle
   clientStylesheet?: string   // path to Vite-built CSS file
+  loadModule?: ModuleLoader   // Vite's ssrLoadModule (for dev mode)
+  devMode?: boolean           // inject Vite dev scripts (HMR, React Refresh)
 }
 
 /**
@@ -40,10 +42,10 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet } = opts
+  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet, loadModule, devMode } = opts
 
   // Resolve the page module (component + shape)
-  const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
+  const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page, loadModule)
   const Page = pageModule.default
 
   // Build the FrameContext for this render
@@ -73,7 +75,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   // Build the React element tree
   const element = React.createElement(
     Shell,
-    { routeData, clientScript, clientStylesheet, routes: clientRoutes },
+    { routeData, clientScript, clientStylesheet, routes: clientRoutes, devMode },
     React.createElement(
       FrameContext.Provider,
       { value: frameCtx },

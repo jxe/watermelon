@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Frame } from 'eggplant/react'
 import { mutate, type RouteProps } from '../generated/eggplant.types'
 
@@ -63,12 +63,12 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
 
       {/* Compose area */}
       <form
-        onSubmit={async (e: React.FormEvent) => {
+        onSubmit={async (e) => {
           e.preventDefault()
           const body = text.trim()
           if (!body) return
           setText('')
-          await mutations.sendMessage({ body, authorId: 'user-1' })
+          await mutations.sendMessage({ body, authorId: 'u1' })
         }}
         className="px-5 py-3 border-t border-gray-300"
       >

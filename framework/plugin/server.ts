@@ -12,7 +12,7 @@ import { executeMutation, MutationDescriptor } from '../runtime/mutations'
 import type { Schema } from '../build/schema'
 import { compileRoutes, executeTuples } from './execute'
 import { renderRoute } from './react/render'
-import { resolvePageModule } from './react/pages'
+import { resolvePageModule, type ModuleLoader } from './react/pages'
 import { TupleCache, ResolvedClauseBindings } from './cache'
 import { PgListener } from './listener'
 import { EggplantWsServer } from './ws'
@@ -29,6 +29,8 @@ export interface ServerOptions {
   clientScript?: string         // path to Vite-built client bundle (e.g. "/client.js")
   clientStylesheet?: string     // path to Vite-built CSS file (e.g. "/client.css")
   staticDir?: string            // directory to serve static files from
+  loadModule?: ModuleLoader     // Vite's ssrLoadModule (for dev mode)
+  devMode?: boolean             // inject Vite dev scripts into HTML shell
 }
 
 export interface ServerResult {
@@ -39,7 +41,7 @@ export interface ServerResult {
 }
 
 export function createServer(opts: ServerOptions): ServerResult {
-  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, clientStylesheet, staticDir } = opts
+  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, clientStylesheet, staticDir, loadModule, devMode } = opts
 
   // Compile query plans at startup
   compileRoutes(routes, schema)
@@ -103,7 +105,7 @@ export function createServer(opts: ServerOptions): ServerResult {
     const registerMutations = async () => {
       for (const route of routes) {
         try {
-          const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
+          const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page, loadModule)
           if (!pageModule.mutations) continue
 
           for (const [name, descriptor] of Object.entries(pageModule.mutations as Record<string, MutationDescriptor>)) {
@@ -217,6 +219,8 @@ export function createServer(opts: ServerOptions): ServerResult {
         pagesDir,
         clientScript,
         clientStylesheet,
+        loadModule,
+        devMode,
       })
 
       c.status(statusCode as any)

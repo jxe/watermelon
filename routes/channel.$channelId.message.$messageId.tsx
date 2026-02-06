@@ -1,4 +1,3 @@
-import React from 'react'
 import { Frame } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 

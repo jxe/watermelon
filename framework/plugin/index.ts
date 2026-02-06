@@ -8,7 +8,7 @@ import * as path from 'path'
 import type { Plugin, ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { parseSchema } from '../build/schema'
-import { generate } from '../build/codegen'
+import { generateAllTypes } from '../build/codegen'
 import { createServer } from './server'
 import { TupleCache } from './cache'
 import type { RouteDef } from '../runtime/routes'
@@ -73,6 +73,8 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         }
 
         return [
+          `import './styles.css'`,
+          ``,
           `window.__EGGPLANT_PAGES__ = {`,
           entries.join(',\n'),
           `}`,
@@ -89,21 +91,29 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
       const schemaPath = path.resolve(root, opts.schema)
       const routesDir = path.resolve(root, opts.routesDir)
 
-      // Run codegen first
-      const outputPath = path.resolve(root, generatedDir, 'eggplant.types.ts')
-      try {
-        await generate(routesPath, schemaPath, outputPath)
-      } catch (err) {
-        console.error('eggplant: codegen failed:', err)
-      }
-
-      // Load routes
+      // Load routes via Vite (resolves 'eggplant' alias)
       const routesModule = await server.ssrLoadModule(routesPath)
       routeDefs = routesModule.default as RouteDef[]
 
       // Parse schema
       const schemaSource = fs.readFileSync(schemaPath, 'utf-8')
       const schema = parseSchema(schemaSource)
+
+      // Run codegen with already-loaded routes (avoids raw import that can't resolve aliases)
+      const outputPath = path.resolve(root, generatedDir, 'eggplant.types.ts')
+      try {
+        const routeDataDefs = routeDefs.map(r => ({
+          routePattern: r.pattern,
+          data: r.data.parsed,
+        }))
+        const types = generateAllTypes(routeDataDefs, schema)
+        const dir = path.dirname(outputPath)
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(outputPath, types, 'utf-8')
+        console.log(`Generated ${outputPath}`)
+      } catch (err) {
+        console.error('eggplant: codegen failed:', err)
+      }
 
       // Load db module
       let prisma: any = null
@@ -130,6 +140,8 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         cache,
         connectionString: process.env.DATABASE_URL,
         clientScript: `/@id/${VIRTUAL_CLIENT_ID}`,
+        loadModule: (id) => server.ssrLoadModule(id),
+        devMode: true,
       })
 
       // Use Hono as middleware in Vite's dev server
@@ -186,7 +198,20 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         if (file === routesPath || file === schemaPath) {
           console.log('eggplant: routes or schema changed, regenerating types...')
           try {
-            await generate(routesPath, schemaPath, outputPath)
+            // Invalidate and reload routes through Vite
+            const mod = server.moduleGraph.getModuleById(routesPath)
+            if (mod) server.moduleGraph.invalidateModule(mod)
+            const freshModule = await server.ssrLoadModule(routesPath)
+            routeDefs = freshModule.default as RouteDef[]
+
+            const freshSchema = parseSchema(fs.readFileSync(schemaPath, 'utf-8'))
+            const routeDataDefs = routeDefs.map(r => ({
+              routePattern: r.pattern,
+              data: r.data.parsed,
+            }))
+            const types = generateAllTypes(routeDataDefs, freshSchema)
+            fs.writeFileSync(outputPath, types, 'utf-8')
+            console.log(`Regenerated ${outputPath}`)
           } catch (err) {
             console.error('eggplant: codegen failed:', err)
           }

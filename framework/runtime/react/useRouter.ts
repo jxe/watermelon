@@ -8,5 +8,5 @@ import type { RouterState } from './router'
 export type { RouterState }
 
 export function useRouter(): RouterState {
-  return useSyncExternalStore(subscribeRouter, getRouterState)
+  return useSyncExternalStore(subscribeRouter, getRouterState, getRouterState)
 }
