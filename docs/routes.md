@@ -223,36 +223,6 @@ When a view executes, the framework automatically nests the results into hierarc
 
 The underlying flat tuple arrays (with auto-generated variable names) are still available via `RouteViews` types and the cache/diff system. These are used internally for join matching and live update diffing.
 
-## Server Setup
-
-The server is handled automatically by the Eggplant Vite plugin. There is no need to create a server manually --- the plugin configures the Hono HTTP server, WebSocket server, PgListener, and cache internally.
-
-To get started, configure your `vite.config.ts` to use the Eggplant plugin:
-
-```typescript
-// vite.config.ts
-import { defineConfig } from 'vite'
-import eggplant from './framework/plugin'
-
-export default defineConfig({
-  plugins: [
-    eggplant({
-      routes: './routes.ts',
-      schema: './schema.prisma',
-      routesDir: './routes',
-    }),
-  ],
-})
-```
-
-Then run the dev server:
-
-```bash
-npm run dev    # runs vite
-```
-
-The plugin reads your `routes.ts` and `schema.prisma` from the project root, compiles query plans for every route at startup, and serves both SSR HTML and JSON API endpoints automatically. Schema or view errors surface immediately at startup rather than at request time.
-
 ## Full Example
 
 Given this schema:
