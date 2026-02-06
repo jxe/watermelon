@@ -20,16 +20,16 @@ function findModel(schema: Schema, name: string): SchemaModel | undefined {
   return undefined
 }
 
-export interface RouteViewDef {
+export interface RouteDataDef {
   routePattern: string
-  view: ParsedView
+  data: ParsedView
 }
 
-export function generateTupleTypes(route: RouteViewDef, schema: Schema): string {
+export function generateTupleTypes(route: RouteDataDef, schema: Schema): string {
   const lines: string[] = []
   const routeName = routePatternToName(route.routePattern)
 
-  for (const clause of route.view.clauses) {
+  for (const clause of route.data.clauses) {
     const model = findModel(schema, clause.table)
     if (!model) {
       lines.push(`// WARNING: unknown model "${clause.table}" in clause "${clause.alias}"`)
@@ -40,7 +40,7 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
     lines.push(`export interface ${typeName} {`)
 
     for (const binding of clause.bindings) {
-      if (binding.kind !== 'variable') continue
+      if (binding.kind !== 'variable' && binding.kind !== 'bare') continue
 
       const field = model.fields.get(binding.column)
       if (!field) {
@@ -51,7 +51,9 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
 
       const tsType = field.isRelation ? 'string' : prismaTypeToTS(field.type)
       const optional = field.isOptional ? ' | null' : ''
-      lines.push(`  ${binding.name}: ${tsType}${optional}`)
+      // Bare columns use auto-generated variable name matching queryPlanner
+      const fieldName = binding.kind === 'bare' ? `${clause.alias}_${binding.column}` : binding.name
+      lines.push(`  ${fieldName}: ${tsType}${optional}`)
     }
 
     lines.push(`}`)
@@ -60,7 +62,7 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
 
   const tuplesTypeName = `${routeName}Tuples`
   lines.push(`export interface ${tuplesTypeName} {`)
-  for (const clause of route.view.clauses) {
+  for (const clause of route.data.clauses) {
     const tupleType = `${routeName}_${capitalize(clause.alias)}Tuple`
     lines.push(`  ${clause.alias}: ${tupleType}[]`)
   }
@@ -70,12 +72,12 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
   return lines.join('\n')
 }
 
-export function generateAutoShapeTypes(route: RouteViewDef, schema: Schema): string {
+export function generateAutoShapeTypes(route: RouteDataDef, schema: Schema): string {
   const lines: string[] = []
   const routeName = routePatternToName(route.routePattern)
 
   // Build the query plan and nesting tree for this route
-  const plan = buildQueryPlan(route.view, schema)
+  const plan = buildQueryPlan(route.data, schema)
   const tree = buildNestingTree(plan)
 
   // Generate an interface for each node (clause) using column names
@@ -159,7 +161,7 @@ export interface GenerateOptions {
   frameworkImportPath?: string // e.g. '../../src/mutations' — relative from output file
 }
 
-export function generateAllTypes(routes: RouteViewDef[], schema: Schema, opts?: GenerateOptions): string {
+export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: GenerateOptions): string {
   const lines: string[] = [
     '// AUTO-GENERATED — do not edit',
     '// Generated from views and schema',
@@ -213,12 +215,12 @@ export async function generate(
   const viewsModule = await import(path.resolve(viewsModulePath))
   const routeDefs: RouteDef[] = viewsModule.default
 
-  const routeViewDefs: RouteViewDef[] = routeDefs.map(r => ({
+  const routeDataDefs: RouteDataDef[] = routeDefs.map(r => ({
     routePattern: r.pattern,
-    view: r.view.parsed,
+    data: r.data.parsed,
   }))
 
-  const types = generateAllTypes(routeViewDefs, schema, opts)
+  const types = generateAllTypes(routeDataDefs, schema, opts)
 
   const dir = path.dirname(outputPath)
   if (!fs.existsSync(dir)) {

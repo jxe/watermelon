@@ -51,7 +51,7 @@ export function createServer(opts: ServerOptions): ServerResult {
     route: RouteDef,
     params: Record<string, string>
   ): ResolvedClauseBindings[] {
-    return route.view.parsed.clauses.map(clause => {
+    return route.data.parsed.clauses.map(clause => {
       const filters: Record<string, any> = {}
       for (const binding of clause.bindings) {
         if (binding.kind === 'param' && binding.name in params) {
@@ -86,7 +86,7 @@ export function createServer(opts: ServerOptions): ServerResult {
       const autoShaped = autoShape(route.nestingTree!, rawRows, tuples)
       const data = shape ? shape(autoShaped) : autoShaped
       const resolvedBindings = buildResolvedBindings(route, params)
-      cache.set(key, route.view.parsed.tables, tuples, rawRows, data, resolvedBindings)
+      cache.set(key, route.data.parsed.tables, tuples, rawRows, data, resolvedBindings)
       return { data, tuples, rawRows }
     }
     const { tuples, rawRows } = await executeTuples(route, params, prisma)
@@ -239,7 +239,7 @@ export function createServer(opts: ServerOptions): ServerResult {
     // Collect all tables from all routes
     const allTables = new Set<string>()
     for (const route of routes) {
-      for (const table of route.view.parsed.tables) {
+      for (const table of route.data.parsed.tables) {
         allTables.add(table.toLowerCase())
       }
     }

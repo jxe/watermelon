@@ -83,13 +83,13 @@ The `--prisma` and `--framework` flags enable generation of a typed `mutate` exp
 
 For each route, the codegen produces:
 
-1. **A tuple interface per clause** --- fields come from `?variable` bindings, types come from the schema
+1. **A tuple interface per clause** --- fields come from variable bindings (explicit `?variable` names or auto-generated `{alias}_{column}` names for bare columns), types come from the schema
 
 ```typescript
 export interface WorkspaceWorkspaceId_ChannelTuple {
-  channelId: string
-  channelName: string
-  channelTopic: string | null
+  channel_id: string
+  channel_name: string
+  channel_topic: string | null
 }
 ```
 
@@ -156,7 +156,7 @@ export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
 type Props = ReturnType<typeof shape>
 ```
 
-The legacy `RouteViews` interface (flat tuples with variable names) is still generated for backward compatibility.
+The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
 
 ### Type Flow
 

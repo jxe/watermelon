@@ -9,22 +9,22 @@ import { buildNestingTree, autoShape, serializeNestingTree, buildClauseMeta } fr
 
 // Re-export core route types + matchRoute (defined in routes.ts, no server-only deps)
 export { matchRoute } from './routes'
-export type { RouteDef, ViewDef, RouteEntry } from './routes'
+export type { RouteDef, DataDef, RouteEntry } from './routes'
 
 // Convert a { pattern: RouteEntry } map into RouteDef[].
 //   export default routes({
 //     '/workspace/:workspaceId': {
-//       view: `workspace(id: $workspaceId, name: ?workspaceName) ...`,
+//       data: `workspace(id: $workspaceId, name) ...`,
 //     },
 //     '/channel/:channelId': {
-//       view: `channel(id: $channelId, ...) ...`,
+//       data: `channel(id: $channelId, ...) ...`,
 //       page: 'chat',
 //     },
 //   })
 export function routes(map: Record<string, RouteEntry>): RouteDef[] {
   return Object.entries(map).map(([pattern, entry]) => ({
     pattern,
-    view: { raw: entry.view, parsed: parseView(entry.view) },
+    data: { raw: entry.data, parsed: parseView(entry.data) },
     page: entry.page,
   }))
 }
@@ -34,7 +34,7 @@ export function routes(map: Record<string, RouteEntry>): RouteDef[] {
 // Compile all routes against a schema (called at startup)
 export function compileRoutes(routes: RouteDef[], schema: Schema): void {
   for (const route of routes) {
-    route.queryPlan = buildQueryPlan(route.view.parsed, schema)
+    route.queryPlan = buildQueryPlan(route.data.parsed, schema)
     route.nestingTree = buildNestingTree(route.queryPlan)
     route.clientNestingTree = serializeNestingTree(route.nestingTree)
     route.clauseMeta = buildClauseMeta(route.queryPlan)
@@ -77,7 +77,7 @@ export { parseSchema, getPrimaryKey } from './schema'
 export type { Schema } from './schema'
 export { parseView } from './viewParser'
 export { generateAllTypes } from './codegen'
-export type { RouteViewDef } from './codegen'
+export type { RouteDataDef } from './codegen'
 export { TupleCache } from './cache'
 export { diffTuples, hasDiffChanges } from './diff'
 export { mutate, createMutate, bindMutations, executeMutation } from './mutations'

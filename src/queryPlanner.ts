@@ -3,7 +3,7 @@
 // can depend on results from earlier ones (for joins).
 
 import { ParsedView, ViewClause, findJoins, JoinDep } from './viewParser'
-import { Schema, SchemaModel, getPrimaryKey } from './schema'
+import { Schema, SchemaModel, getPrimaryKey, getColumnNames } from './schema'
 
 // Coerce a route param (always a string from the URL) to the type expected by Prisma
 function coerceParam(value: any, columnType?: string): any {
@@ -104,7 +104,17 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
     const where: WhereCondition[] = []
     const select: SelectField[] = []
     const variableBindings: { column: string; variableName: string }[] = []
-    
+
+    // Expand wildcard: add bare bindings for all scalar columns not already listed
+    if (clause.wildcard) {
+      const existingColumns = new Set(clause.bindings.map(b => b.column))
+      for (const col of getColumnNames(model)) {
+        if (!existingColumns.has(col)) {
+          clause.bindings.push({ column: col, kind: 'bare', name: col })
+        }
+      }
+    }
+
     for (const binding of clause.bindings) {
       switch (binding.kind) {
         case 'param': {
@@ -119,16 +129,16 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
           select.push({ column: binding.column })
           break
         }
-          
+
         case 'constant':
           where.push({ column: binding.column, kind: 'constant', constantValue: binding.constantValue })
           break
-          
+
         case 'variable':
           // Select this column
           select.push({ column: binding.column })
           variableBindings.push({ column: binding.column, variableName: binding.name })
-          
+
           // Check if this variable is a join condition (consumed from another clause)
           const joinDep = joins.find(j => j.toClause === alias && j.variable === binding.name)
           if (joinDep) {
@@ -139,6 +149,12 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
               fromColumn: joinDep.fromColumn,
             })
           }
+          break
+
+        case 'bare':
+          // Select this column with auto-generated internal variable name
+          select.push({ column: binding.column })
+          variableBindings.push({ column: binding.column, variableName: `${alias}_${binding.column}` })
           break
       }
     }

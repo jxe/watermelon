@@ -9,9 +9,9 @@ The framework automatically nests flat tuples into hierarchical JSON based on th
 Given this view:
 
 ```
-channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
-message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
-author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+channel(id: $channelId, name, topic)
+message(channelId: $channelId, id, body, authorId: ?authorId, createdAt)
+author: user(id: ?authorId, name, avatar)
 ```
 
 Auto-shape produces:
@@ -135,7 +135,7 @@ type Props = ReturnType<typeof shape>
 export default function Channel(props: Props) { ... }
 ```
 
-The legacy `RouteViews` interface (flat tuples with variable names) is still generated for backward compatibility.
+The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
 
 Run `npm run generate` to produce the type definitions from your routes and schema (see [Schema Integration](./schema.md) for details on codegen).
 

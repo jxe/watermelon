@@ -2,16 +2,19 @@
 //
 // Syntax:
 //   table(column: ?variable, column: $param, column: "constant", column: true)
+//   table(column, *)              — bare column select + wildcard for all remaining
 //   alias: table(column: ?variable, ...)
 //
+// column     — bare column name: SELECT this column (no join semantics)
+// *          — wildcard: SELECT all scalar columns not already listed
 // ?variable  — bind this column to a named variable (appears in tuple output)
 // $param     — filter: column must equal the route param of this name
 // literal    — filter: column must equal this constant (true, false, "string", 123)
 
 export interface ViewBinding {
   column: string
-  kind: 'variable' | 'param' | 'constant'
-  name: string           // variable name, param name, or stringified constant
+  kind: 'variable' | 'param' | 'constant' | 'bare'
+  name: string           // variable name, param name, stringified constant, or column name for bare
   constantValue?: any    // for constants: the actual value
 }
 
@@ -19,6 +22,7 @@ export interface ViewClause {
   alias: string          // display name in tuple output (defaults to table name)
   table: string          // actual model/table name
   bindings: ViewBinding[]
+  wildcard: boolean      // true if * was present — expanded in query planner
 }
 
 export interface ParsedView {
@@ -82,34 +86,50 @@ function parseClause(line: string): ViewClause {
   const table = match[1]
   const bindingsStr = match[2]
   
-  // Parse comma-separated key: value pairs
-  // Need to handle nested parens/strings carefully, but for now simple split works
+  // Parse comma-separated bindings: key: value pairs, bare column names, or *
   const bindings: ViewBinding[] = []
-  
+  let wildcard = false
+
   if (bindingsStr.trim()) {
     const pairs = bindingsStr.split(',')
     for (const pair of pairs) {
-      const colonIdx = pair.indexOf(':')
-      if (colonIdx === -1) {
-        throw new Error(`Expected column: value in clause, got: ${pair}`)
+      const trimmed = pair.trim()
+
+      // Wildcard: select all scalar columns
+      if (trimmed === '*') {
+        wildcard = true
+        continue
       }
-      const column = pair.slice(0, colonIdx).trim()
-      const rawValue = pair.slice(colonIdx + 1).trim()
-      const parsed = parseValue(rawValue)
-      
-      bindings.push({
-        column,
-        kind: parsed.kind,
-        name: parsed.name,
-        constantValue: parsed.constantValue,
-      })
+
+      const colonIdx = trimmed.indexOf(':')
+      if (colonIdx === -1) {
+        // Bare column name — just SELECT this column, no join semantics
+        bindings.push({
+          column: trimmed,
+          kind: 'bare',
+          name: trimmed,
+        })
+      } else {
+        // Existing column: value syntax
+        const column = trimmed.slice(0, colonIdx).trim()
+        const rawValue = trimmed.slice(colonIdx + 1).trim()
+        const parsed = parseValue(rawValue)
+
+        bindings.push({
+          column,
+          kind: parsed.kind,
+          name: parsed.name,
+          constantValue: parsed.constantValue,
+        })
+      }
     }
   }
-  
+
   return {
     alias: alias || table,
     table,
     bindings,
+    wildcard,
   }
 }
 

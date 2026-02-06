@@ -9,19 +9,19 @@ import { routes } from 'viewpoint'
 
 export default routes({
   '/workspace/:workspaceId': {
-    view: `
-      workspace(id: $workspaceId, name: ?workspaceName)
-      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName, topic: ?channelTopic)
-      membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
-      member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+    data: `
+      workspace(id: $workspaceId, name)
+      channel(workspaceId: $workspaceId, id, name, topic)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role)
+      member: user(id: ?memberId, name, avatar)
     `,
   },
 
   '/channel/:channelId': {
-    view: `
-      channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
-      message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
-      author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+    data: `
+      channel(id: $channelId, name, topic)
+      message(channelId: $channelId, id, body, authorId: ?authorId, createdAt)
+      author: user(id: ?authorId, name, avatar)
     `,
     page: 'channel.$channelId',   // optional: custom page filename
   },
@@ -30,7 +30,7 @@ export default routes({
 
 ### Route Entry Fields
 
-- **`view`** (required) --- a datalog view string declaring what data to fetch
+- **`data`** (required) --- a datalog query string declaring what data to fetch
 - **`page`** (optional) --- custom page component filename (without extension). If omitted, the filename is derived from the route pattern.
 
 ## URL Patterns
@@ -91,43 +91,60 @@ A view is a multiline string where each line is a **clause**. Each clause names 
 Each clause follows this format:
 
 ```
-table(column: value, column: value, ...)
+table(column, column: value, ...)
 ```
 
 Or with an alias:
 
 ```
-alias: table(column: value, column: value, ...)
+alias: table(column, column: value, ...)
 ```
 
 Table names are case-insensitive --- `user` in a view matches `User` in your Prisma schema.
 
-### Value Types
+### Bare Columns
 
-There are three kinds of values you can bind to a column:
-
-#### Variables: `?variableName`
-
-Bind a column's value to a named variable. The variable appears in the output tuples.
+The simplest way to select a column is to list its name:
 
 ```
-user(id: ?userId, name: ?userName, avatar: ?userAvatar)
+user(id: $userId, name, avatar, status)
 ```
 
-This selects the `id`, `name`, and `avatar` columns, and exposes them as `userId`, `userName`, and `userAvatar` in the resulting tuples.
+This selects the `name`, `avatar`, and `status` columns. The output uses the original column names from the schema. Bare columns are just for selecting data --- they never create joins.
 
-#### Parameters: `$paramName`
+### Wildcard: `*`
+
+Use `*` to select all scalar columns from a model:
+
+```
+channel(id: $channelId, *)
+```
+
+The `*` expands to all scalar columns not already listed in the clause. This is useful when you want everything from a table without listing each column.
+
+### Variables: `?variableName`
+
+Bind a column to a named variable. Use this when you need to create a **join** between clauses:
+
+```
+membership(workspaceId: $workspaceId, userId: ?memberId, role)
+member: user(id: ?memberId, name, avatar)
+```
+
+Here `?memberId` is shared across two clauses, creating a join. You only need `?variable` syntax for columns that participate in cross-clause joins. For columns you just want to select, use bare names instead.
+
+### Parameters: `$paramName`
 
 Filter by a route parameter. The parameter name must match a `:param` segment in the route pattern.
 
 ```
 // Route: /channel/:channelId
-channel(id: $channelId, name: ?channelName)
+channel(id: $channelId, name, topic)
 ```
 
 This generates a `WHERE id = :channelId` filter. Parameters are automatically coerced to the column's Prisma type (e.g., a string URL param becomes an `Int` if the column is `Int`).
 
-#### Constants: literals
+### Constants: literals
 
 Filter by a literal value. Supported types:
 
@@ -143,8 +160,8 @@ table(priority: 1)                 // number
 When the same `?variable` name appears in multiple clauses, the framework creates a join. The first clause that mentions a variable is the **producer** and later clauses are **consumers**.
 
 ```
-membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
-member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+membership(workspaceId: $workspaceId, userId: ?memberId, role)
+member: user(id: ?memberId, name, avatar)
 ```
 
 Here `?memberId` appears in both `membership` and `member`. The framework:
@@ -155,15 +172,17 @@ Here `?memberId` appears in both `membership` and `member`. The framework:
 
 This topological ordering is automatic --- you never need to think about execution order.
 
+Bare columns never create joins, even if the same column name appears in multiple clauses. Only explicit `?variable` bindings shared across clauses create joins.
+
 ### Aliases
 
-Use an alias when you reference the same table more than once, or when you want a more descriptive key in the tuple output:
+Use an alias when you reference the same table more than once, or when you want a more descriptive key in the output:
 
 ```
-author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+author: user(id: ?authorId, name, avatar)
 ```
 
-Without the `author:` alias, this clause would use `user` as its key in the tuples object. The alias changes the key to `author`, avoiding a conflict if you also have a `user(...)` clause.
+Without the `author:` alias, this clause would use `user` as its key in the output object. The alias changes the key to `author`, avoiding a conflict if you also have a `user(...)` clause.
 
 ## Auto-Shape Output
 
@@ -200,9 +219,9 @@ When a view executes, the framework automatically nests the results into hierarc
 - **Cardinality is inferred from the schema**: if a clause is filtered/joined on its primary key column, it produces a singular object (or `null`). Otherwise it produces an array.
 - **Root clauses** (no join dependency) become top-level keys in the output.
 
-### Flat tuples (legacy)
+### Flat tuples (internal)
 
-The underlying flat tuple arrays (with variable names like `messageBody` instead of `body`) are still available for backward compatibility via `RouteViews` types and the cache/diff system.
+The underlying flat tuple arrays (with auto-generated variable names) are still available via `RouteViews` types and the cache/diff system. These are used internally for join matching and live update diffing.
 
 ## Server Setup
 
@@ -300,11 +319,11 @@ A workspace route with its view:
 // routes.ts
 export default routes({
   '/workspace/:workspaceId': {
-    view: `
-      workspace(id: $workspaceId, name: ?workspaceName)
-      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName, topic: ?channelTopic)
-      membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
-      member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+    data: `
+      workspace(id: $workspaceId, name)
+      channel(workspaceId: $workspaceId, id, name, topic)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role)
+      member: user(id: ?memberId, name, avatar)
     `,
   },
 })

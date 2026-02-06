@@ -109,16 +109,18 @@ prisma.config.ts   — Prisma 7 configuration (datasource URL, schema path)
 ## Datalog View Syntax
 
 ```
-table(column: ?variable, column: $param, column: "constant", column: true)
+table(column, column: ?variable, column: $param, column: "constant", *)
 alias: table(column: ?variable, ...)
 ```
 
-- `?variable` — bind column to a named variable (appears in tuple output)
-- `$param` — filter by route parameter (auto-coerced to schema type)
+- `column` — bare column name: SELECT this column (no join)
+- `*` — wildcard: SELECT all scalar columns not already listed
+- `column: ?variable` — bind column to a named variable (only needed for cross-clause joins)
+- `column: $param` — filter by route parameter (auto-coerced to schema type)
 - `true`, `false`, `"string"`, `123` — filter by constant value
-- `alias: table(...)` — use alias as the key in the tuple output (for when you reference the same table twice)
+- `alias: table(...)` — use alias as the key in the output (for when you reference the same table twice)
 
-Variables shared across clauses create joins. The query planner resolves these automatically.
+Only `?variable` bindings shared across clauses create joins. Bare columns never create joins. The query planner resolves join ordering automatically.
 
 ## Running
 

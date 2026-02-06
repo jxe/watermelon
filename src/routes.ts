@@ -5,14 +5,14 @@ import type { ParsedView } from './viewParser'
 import type { QueryPlan } from './queryPlanner'
 import type { NestingTree, ClientNestingTree, ClauseMeta } from './autoShape'
 
-export interface ViewDef {
+export interface DataDef {
   raw: string
   parsed: ParsedView
 }
 
 export interface RouteDef {
   pattern: string
-  view: ViewDef
+  data: DataDef
   page?: string       // custom page filename (without extension)
   queryPlan?: QueryPlan
   nestingTree?: NestingTree
@@ -21,7 +21,7 @@ export interface RouteDef {
 }
 
 export interface RouteEntry {
-  view: string
+  data: string
   page?: string       // custom page filename (without extension)
 }
 

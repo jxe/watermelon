@@ -9,7 +9,8 @@ import {
   compileRoutes,
   executeRoute,
   generateAllTypes,
-  RouteViewDef,
+  RouteDataDef,
+  parseView,
 } from '../src'
 import viewRoutes from '../example/routes'
 
@@ -37,9 +38,9 @@ compileRoutes(viewRoutes, schema)
 console.log('\n=== Compiled Routes ===')
 for (const route of viewRoutes) {
   console.log(`  ${route.pattern}`)
-  console.log(`    tables: ${[...route.view.parsed.tables].join(', ')}`)
-  console.log(`    params: ${[...route.view.parsed.params].join(', ')}`)
-  console.log(`    variables: ${[...route.view.parsed.variables.keys()].join(', ')}`)
+  console.log(`    tables: ${[...route.data.parsed.tables].join(', ')}`)
+  console.log(`    params: ${[...route.data.parsed.params].join(', ')}`)
+  console.log(`    variables: ${[...route.data.parsed.variables.keys()].join(', ')}`)
   if (route.queryPlan) {
     for (const step of route.queryPlan.steps) {
       const wheres = step.where.map(w => {
@@ -218,13 +219,67 @@ async function testMessageDetail() {
 function testCodegen() {
   console.log('\n=== Generated Types ===')
 
-  const routeViewDefs: RouteViewDef[] = viewRoutes.map(r => ({
+  const routeDataDefs: RouteDataDef[] = viewRoutes.map(r => ({
     routePattern: r.pattern,
-    view: r.view.parsed,
+    data: r.data.parsed,
   }))
 
-  const types = generateAllTypes(routeViewDefs, schema)
+  const types = generateAllTypes(routeDataDefs, schema)
   console.log(types)
+}
+
+// ── Test: compact syntax (bare columns + wildcard) ──────────────
+function testCompactSyntax() {
+  console.log('\n=== Test: Compact Syntax Parsing ===')
+
+  // Bare columns
+  const v1 = parseView(`channel(id: $channelId, name, topic)`)
+  const ch = v1.clauses[0]
+  console.assert(ch.bindings.length === 3, 'should have 3 bindings')
+  console.assert(ch.bindings[0].kind === 'param' && ch.bindings[0].column === 'id', 'first binding is param')
+  console.assert(ch.bindings[1].kind === 'bare' && ch.bindings[1].column === 'name', 'second binding is bare')
+  console.assert(ch.bindings[2].kind === 'bare' && ch.bindings[2].column === 'topic', 'third binding is bare')
+  console.assert(ch.wildcard === false, 'no wildcard')
+  console.log('  bare columns: OK')
+
+  // Wildcard
+  const v2 = parseView(`channel(id: $channelId, *)`)
+  const ch2 = v2.clauses[0]
+  console.assert(ch2.bindings.length === 1, 'should have 1 explicit binding')
+  console.assert(ch2.bindings[0].kind === 'param', 'binding is param')
+  console.assert(ch2.wildcard === true, 'has wildcard')
+  console.log('  wildcard: OK')
+
+  // Bare columns should NOT create joins
+  const v3 = parseView(`
+    channel(id: $channelId, name)
+    message(channelId: $channelId, body, authorId: ?authorId)
+    author: user(id: ?authorId, name, avatar)
+  `)
+  // Only ?authorId appears in variables (shared across message and author)
+  console.assert(v3.variables.size === 1, `expected 1 join variable, got ${v3.variables.size}`)
+  console.assert(v3.variables.has('authorId'), 'authorId is the join variable')
+  console.log('  bare columns excluded from joins: OK')
+
+  // Mixed syntax: bare + variable + param + constant
+  const v4 = parseView(`items(status: "active", id: $itemId, name, owner: ?ownerId)`)
+  const it = v4.clauses[0]
+  console.assert(it.bindings.length === 4, 'should have 4 bindings')
+  console.assert(it.bindings[0].kind === 'constant', 'constant binding')
+  console.assert(it.bindings[1].kind === 'param', 'param binding')
+  console.assert(it.bindings[2].kind === 'bare', 'bare binding')
+  console.assert(it.bindings[3].kind === 'variable', 'variable binding')
+  console.log('  mixed syntax: OK')
+
+  // Alias with bare columns
+  const v5 = parseView(`member: user(id: ?memberId, name, avatar)`)
+  const mem = v5.clauses[0]
+  console.assert(mem.alias === 'member', 'alias is member')
+  console.assert(mem.table === 'user', 'table is user')
+  console.assert(mem.bindings[1].kind === 'bare' && mem.bindings[1].column === 'name', 'bare column in aliased clause')
+  console.log('  alias with bare columns: OK')
+
+  console.log('  All compact syntax tests passed!')
 }
 
 // ── Run all ──────────────────────────────────────────────────────
@@ -234,6 +289,7 @@ async function main() {
   await testUser()
   await testMessageDetail()
   testCodegen()
+  testCompactSyntax()
 }
 
 main().catch(console.error)

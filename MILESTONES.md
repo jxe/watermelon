@@ -1,28 +1,17 @@
 # Milestones
 
-## Milestone 2 — Client-side Routing + Frames
+## Milestone 1 —
 
-### Plan
-- [ ] Client-side routing: after initial SSR, navigate between routes without full page reloads
-- [ ] Make sure Frames can change their src dynamically (e.g. based on user input or other state)
-- [ ] Make sure when Frames navigate or pages navigate, old subscriptions are cleaned up and new ones are made
+- [ ] remove shape concept. autoShape is all; what was in shape can be moved into the component
+- [ ] I'm not so sure the client side tuplestores and wireformat stuff for updating and so on is right
 
 ---
 
-## Milestone 3 — Optimistic Updates
+## Milestone 2 — Vite Plugin & other improvements
 
-### Plan
-- [ ] Client-side tuple store applies mutation locally before server confirms
-- [ ] Rollback on server rejection
-
----
-
-## Milestone 4 — Vite Plugin & other improvements
-
-- Improve the format of 'view' inside routes.ts to be more concise, by allowing a shorthand of just listing column names if they don't need to match each other
 - **Vite plugin**: formalize the framework as a Vite plugin
 
-## Milestone 5 — Other Improvements
+## Milestone 3 — Other Improvements
 
 - Consider using the fetch-router from github.com/remix-run/remix/ on both server and client for routing, instead of our custom implementation
 - Consider droping hono for node-fetch-server

@@ -182,16 +182,16 @@ This uses `createRoot` (not `hydrateRoot`) since we're replacing content, not hy
 // routes.ts
 export default routes({
   '/workspace/:workspaceId': {
-    view: `
-      workspace(id: $workspaceId, name: ?workspaceName)
-      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName)
+    data: `
+      workspace(id: $workspaceId, name)
+      channel(workspaceId: $workspaceId, id, name)
     `,
   },
   '/channel/:channelId': {
-    view: `
-      channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
-      message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId)
-      author: user(id: ?messageAuthorId, name: ?authorName)
+    data: `
+      channel(id: $channelId, name, topic)
+      message(channelId: $channelId, id, body, authorId: ?authorId)
+      author: user(id: ?authorId, name)
     `,
   },
 })
