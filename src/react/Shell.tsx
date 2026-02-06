@@ -16,16 +16,18 @@ export interface RouteData {
 export interface ShellProps {
   children?: React.ReactNode
   routeData?: RouteData
-  clientScript?: string  // path to Vite-built client bundle
+  clientScript?: string       // path to Vite-built client bundle
+  clientStylesheet?: string   // path to Vite-built CSS file
   routes?: Array<{ pattern: string }>  // route patterns for client-side matching
 }
 
-export function Shell({ children, routeData, clientScript, routes }: ShellProps) {
+export function Shell({ children, routeData, clientScript, clientStylesheet, routes }: ShellProps) {
   return (
     <html>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {clientStylesheet && <link rel="stylesheet" href={clientStylesheet} />}
       </head>
       <body>
         <div id="root">{children}</div>

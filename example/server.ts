@@ -28,6 +28,7 @@ const { app, wsServer } = createServer({
   cache,
   connectionString: process.env.DATABASE_URL,
   clientScript: '/client.js',
+  clientStylesheet: '/client.css',
   staticDir: path.join(__dirname, 'dist'),
 })
 

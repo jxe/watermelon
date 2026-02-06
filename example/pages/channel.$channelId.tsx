@@ -16,43 +16,35 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
   const messages = [...message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="flex flex-col h-full">
       {/* Channel header */}
-      <header style={{ padding: '12px 20px', borderBottom: '1px solid #e0e0e0' }}>
-        <h2 style={{ margin: 0 }}>#{channel?.name}</h2>
-        {channel?.topic && <p style={{ margin: '4px 0 0', color: '#666', fontSize: '0.9em' }}>{channel.topic}</p>}
+      <header className="px-5 py-3 border-b border-gray-300">
+        <h2 className="text-lg font-bold m-0">#{channel?.name}</h2>
+        {channel?.topic && <p className="mt-1 text-gray-500 text-sm">{channel.topic}</p>}
       </header>
 
       {/* Messages + optional detail panel */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+      <div className="flex-1 flex overflow-hidden">
         {/* Message list */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px' }}>
+        <div className="flex-1 overflow-y-auto px-5 py-3">
           {messages.length === 0 && (
-            <p style={{ color: '#999' }}>No messages yet. Start the conversation!</p>
+            <p className="text-gray-400">No messages yet. Start the conversation!</p>
           )}
           {messages.map(msg => (
             <div
               key={msg.id}
               onClick={() => setSelectedMessageId(selectedMessageId === msg.id ? null : msg.id)}
-              style={{
-                marginBottom: '1em', display: 'flex', gap: 12, cursor: 'pointer',
-                padding: '8px', borderRadius: 4,
-                background: selectedMessageId === msg.id ? '#f0f0ff' : 'transparent',
-              }}
+              className={`mb-4 flex gap-3 cursor-pointer p-2 rounded ${selectedMessageId === msg.id ? 'bg-indigo-50' : ''}`}
             >
-              <div style={{
-                width: 36, height: 36, borderRadius: 4, background: '#e0e0e0',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '0.8em', fontWeight: 'bold', flexShrink: 0,
-              }}>
+              <div className="w-9 h-9 rounded bg-gray-200 flex items-center justify-center text-sm font-bold shrink-0">
                 {msg.author?.avatar ? msg.author.avatar.charAt(0).toUpperCase() : (msg.author?.name ?? '?').charAt(0)}
               </div>
               <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <div className="flex items-baseline gap-2">
                   <strong>{msg.author?.name ?? 'Unknown'}</strong>
-                  <time style={{ fontSize: '0.75em', color: '#999' }}>{String(msg.createdAt)}</time>
+                  <time className="text-xs text-gray-400">{String(msg.createdAt)}</time>
                 </div>
-                <p style={{ margin: '4px 0 0' }}>{msg.body}</p>
+                <p className="mt-1">{msg.body}</p>
               </div>
             </div>
           ))}
@@ -60,10 +52,10 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
 
         {/* Message detail panel (Frame) */}
         {selectedMessageId && (
-          <aside style={{ width: 360, borderLeft: '1px solid #e0e0e0', overflowY: 'auto' }}>
+          <aside className="w-[360px] border-l border-gray-300 overflow-y-auto">
             <Frame
               src={`/channel/${channel?.id}/message/${selectedMessageId}`}
-              fallback={<p style={{ padding: '1em', color: '#999' }}>Loading detail...</p>}
+              fallback={<p className="p-4 text-gray-400">Loading detail...</p>}
             />
           </aside>
         )}
@@ -78,17 +70,14 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
           setText('')
           await mutations.sendMessage({ body, authorId: 'user-1' })
         }}
-        style={{ padding: '12px 20px', borderTop: '1px solid #e0e0e0' }}
+        className="px-5 py-3 border-t border-gray-300"
       >
         <input
           type="text"
           value={text}
           onChange={e => setText(e.target.value)}
           placeholder={`Message #${channel?.name}`}
-          style={{
-            width: '100%', border: '1px solid #ccc', borderRadius: 4,
-            padding: '8px 12px', fontSize: '0.9em', boxSizing: 'border-box',
-          }}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
         />
       </form>
     </div>

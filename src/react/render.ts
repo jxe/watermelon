@@ -25,7 +25,8 @@ export interface RenderOptions {
   prisma: any
   schema: Schema
   pagesDir: string
-  clientScript?: string  // path to Vite-built client bundle
+  clientScript?: string       // path to Vite-built client bundle
+  clientStylesheet?: string   // path to Vite-built CSS file
 }
 
 /**
@@ -39,7 +40,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript } = opts
+  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet } = opts
 
   // Resolve the page module (component + shape)
   const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
@@ -72,7 +73,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   // Build the React element tree
   const element = React.createElement(
     Shell,
-    { routeData, clientScript, routes: clientRoutes },
+    { routeData, clientScript, clientStylesheet, routes: clientRoutes },
     React.createElement(
       FrameContext.Provider,
       { value: frameCtx },

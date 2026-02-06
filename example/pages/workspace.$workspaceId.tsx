@@ -6,44 +6,44 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
   const defaultChannel = channel[0]
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
+    <div className="flex h-screen font-sans">
       {/* Sidebar */}
-      <nav style={{ width: 240, background: '#3f0e40', color: '#fff', padding: '1em', flexShrink: 0 }}>
-        <h2 style={{ margin: '0 0 1em' }}>{workspace?.name ?? ''}</h2>
+      <nav className="w-60 bg-[#3f0e40] text-white p-4 shrink-0">
+        <h2 className="text-xl font-bold mb-4">{workspace?.name ?? ''}</h2>
 
-        <h3 style={{ fontSize: '0.8em', textTransform: 'uppercase', opacity: 0.7 }}>Channels</h3>
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <h3 className="text-xs uppercase opacity-70">Channels</h3>
+        <ul className="list-none p-0">
           {channel.map(ch => (
-            <li key={ch.id} style={{ padding: '4px 0' }}>
-              <a href={`/channel/${ch.id}`} style={{ color: '#cdb4db', textDecoration: 'none' }}>
+            <li key={ch.id} className="py-1">
+              <a href={`/channel/${ch.id}`} className="text-[#cdb4db] no-underline">
                 # {ch.name}
               </a>
             </li>
           ))}
         </ul>
 
-        <h3 style={{ fontSize: '0.8em', textTransform: 'uppercase', opacity: 0.7, marginTop: '1.5em' }}>
+        <h3 className="text-xs uppercase opacity-70 mt-6">
           Members ({membership.length})
         </h3>
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <ul className="list-none p-0">
           {membership.map(m => (
-            <li key={m.userId} style={{ padding: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#2bac76', display: 'inline-block' }} />
-              <a href={`/user/${m.userId}`} style={{ color: '#cdb4db', textDecoration: 'none' }}>
+            <li key={m.userId} className="py-1 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#2bac76] inline-block" />
+              <a href={`/user/${m.userId}`} className="text-[#cdb4db] no-underline">
                 {m.member?.name ?? 'Unknown'}
               </a>
-              {m.role === 'admin' && <span style={{ fontSize: '0.7em', opacity: 0.6 }}>admin</span>}
+              {m.role === 'admin' && <span className="text-[0.7em] opacity-60">admin</span>}
             </li>
           ))}
         </ul>
       </nav>
 
       {/* Main content: embed the first channel as a Frame */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <main className="flex-1 flex flex-col">
         {defaultChannel ? (
-          <Frame src={`/channel/${defaultChannel.id}`} fallback={<p style={{ padding: '1em' }}>Loading chat...</p>} />
+          <Frame src={`/channel/${defaultChannel.id}`} fallback={<p className="p-4">Loading chat...</p>} />
         ) : (
-          <p style={{ padding: '1em' }}>No channels yet.</p>
+          <p className="p-4">No channels yet.</p>
         )}
       </main>
     </div>

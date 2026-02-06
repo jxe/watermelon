@@ -25,6 +25,7 @@ export interface ServerOptions {
   cache?: TupleCache            // tuple cache instance
   connectionString?: string     // for PgListener's dedicated connection
   clientScript?: string         // path to Vite-built client bundle (e.g. "/client.js")
+  clientStylesheet?: string     // path to Vite-built CSS file (e.g. "/client.css")
   staticDir?: string            // directory to serve static files from
 }
 
@@ -36,7 +37,7 @@ export interface ServerResult {
 }
 
 export function createServer(opts: ServerOptions): ServerResult {
-  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, staticDir } = opts
+  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, clientStylesheet, staticDir } = opts
 
   // Compile query plans at startup
   compileRoutes(routes, schema)
@@ -159,6 +160,17 @@ export function createServer(opts: ServerOptions): ServerResult {
         return c.text('Not found', 404)
       }
     })
+
+    app.get('/client.css', async (c) => {
+      const filePath = pathMod.join(staticDir, 'client.css')
+      try {
+        const content = fs.readFileSync(filePath, 'utf-8')
+        c.header('Content-Type', 'text/css')
+        return c.body(content)
+      } catch {
+        return c.text('Not found', 404)
+      }
+    })
   }
 
   // ── Page routes: SSR HTML or JSON ─────────────────────────────────
@@ -202,6 +214,7 @@ export function createServer(opts: ServerOptions): ServerResult {
         schema,
         pagesDir,
         clientScript,
+        clientStylesheet,
       })
 
       c.status(statusCode as any)

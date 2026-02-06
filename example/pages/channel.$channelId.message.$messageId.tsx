@@ -7,38 +7,31 @@ export default function MessageDetail({ channel, message }: RouteProps['/channel
   const authorAvatar = message?.author?.avatar ?? null
 
   return (
-    <div style={{
-      maxWidth: 600, margin: '2em auto', fontFamily: 'sans-serif',
-      border: '1px solid #e0e0e0', borderRadius: 8, overflow: 'hidden',
-    }}>
+    <div className="max-w-xl mx-auto my-8 font-sans border border-gray-300 rounded-lg overflow-hidden">
       {/* Modal header */}
-      <header style={{ padding: '12px 20px', background: '#f8f8f8', borderBottom: '1px solid #e0e0e0' }}>
-        <h2 style={{ margin: 0, fontSize: '1em' }}>Message in #{channel?.name ?? ''}</h2>
+      <header className="px-5 py-3 bg-gray-100 border-b border-gray-300">
+        <h2 className="text-base font-bold m-0">Message in #{channel?.name ?? ''}</h2>
       </header>
 
       {/* Message content */}
-      <div style={{ padding: 20 }}>
-        <div style={{ display: 'flex', gap: 12, marginBottom: '1em' }}>
-          <div style={{
-            width: 40, height: 40, borderRadius: 4, background: '#e0e0e0',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '1em', fontWeight: 'bold', flexShrink: 0,
-          }}>
+      <div className="p-5">
+        <div className="flex gap-3 mb-4">
+          <div className="w-10 h-10 rounded bg-gray-200 flex items-center justify-center font-bold shrink-0">
             {authorAvatar ? authorAvatar.charAt(0).toUpperCase() : authorName.charAt(0)}
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <div className="flex items-baseline gap-2">
               <strong>{authorName}</strong>
-              <time style={{ fontSize: '0.75em', color: '#999' }}>{String(message?.createdAt ?? '')}</time>
+              <time className="text-xs text-gray-400">{String(message?.createdAt ?? '')}</time>
             </div>
-            <p style={{ margin: '8px 0 0', fontSize: '1.1em' }}>{message?.body ?? ''}</p>
+            <p className="mt-2 text-lg">{message?.body ?? ''}</p>
           </div>
         </div>
       </div>
 
       {/* Author profile embedded as a Frame */}
-      <div style={{ borderTop: '1px solid #e0e0e0', padding: 20, background: '#fafafa' }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: '0.85em', color: '#666', textTransform: 'uppercase' }}>
+      <div className="border-t border-gray-300 p-5 bg-gray-50">
+        <h3 className="mt-0 mb-3 text-xs text-gray-500 uppercase">
           About the author
         </h3>
         <Frame src={`/user/${message?.authorId ?? ''}`} fallback={<p>Loading profile...</p>} />

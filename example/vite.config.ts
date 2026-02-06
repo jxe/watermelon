@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import * as path from 'path'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tailwindcss(), react()],
   root: path.resolve(__dirname, '..'),
   build: {
     outDir: path.resolve(__dirname, 'dist'),
@@ -11,6 +12,7 @@ export default defineConfig({
       input: path.resolve(__dirname, 'client.ts'),
       output: {
         entryFileNames: 'client.js',
+        assetFileNames: '[name][extname]',
       },
     },
   },

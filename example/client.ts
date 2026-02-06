@@ -1,6 +1,8 @@
 // Client entry point for the example app.
 // Registers page module loaders and kicks off hydration.
 
+import './styles.css'
+
 // Register page modules so the hydration script can dynamically load them
 window.__VIEWPOINT_PAGES__ = {
   '/workspace/:workspaceId': () => import('./pages/workspace.$workspaceId'),

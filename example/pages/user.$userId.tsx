@@ -3,34 +3,30 @@ import type { RouteProps } from '../generated/views.types'
 
 export default function UserProfile({ user, membership }: RouteProps['/user/:userId']) {
   return (
-    <div style={{ maxWidth: 480, margin: '2em auto', fontFamily: 'sans-serif' }}>
+    <div className="max-w-md mx-auto my-8 font-sans">
       {/* Profile header */}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: '1.5em' }}>
-        <div style={{
-          width: 72, height: 72, borderRadius: 8, background: '#e0e0e0',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '2em', fontWeight: 'bold',
-        }}>
+      <div className="flex gap-4 items-center mb-6">
+        <div className="w-[72px] h-[72px] rounded-lg bg-gray-200 flex items-center justify-center text-3xl font-bold">
           {user?.avatar ? user.avatar.charAt(0).toUpperCase() : (user?.name ?? '?').charAt(0)}
         </div>
         <div>
-          <h1 style={{ margin: 0 }}>{user?.name ?? ''}</h1>
-          {user?.status && <p style={{ margin: '4px 0 0', color: '#666' }}>{user.status}</p>}
+          <h1 className="text-2xl font-bold m-0">{user?.name ?? ''}</h1>
+          {user?.status && <p className="mt-1 text-gray-500">{user.status}</p>}
         </div>
       </div>
 
       {/* Channels grouped by workspace (via membership) */}
       {membership.map(m => (
-        <div key={m.workspaceId} style={{ marginBottom: '1.5em' }}>
-          <h3 style={{ color: '#666', fontSize: '0.9em' }}>
-            <a href={`/workspace/${m.workspaceId}`} style={{ color: '#3f0e40', textDecoration: 'none' }}>
+        <div key={m.workspaceId} className="mb-6">
+          <h3 className="text-sm text-gray-500">
+            <a href={`/workspace/${m.workspaceId}`} className="text-[#3f0e40] no-underline">
               {m.workspace?.name ?? ''}
             </a>
           </h3>
-          <ul style={{ listStyle: 'none', padding: 0 }}>
+          <ul className="list-none p-0">
             {(m.channel ?? []).map(ch => (
-              <li key={ch.id} style={{ padding: '4px 0' }}>
-                <a href={`/channel/${ch.id}`} style={{ color: '#1264a3', textDecoration: 'none' }}>
+              <li key={ch.id} className="py-1">
+                <a href={`/channel/${ch.id}`} className="text-[#1264a3] no-underline">
                   # {ch.name}
                 </a>
               </li>
