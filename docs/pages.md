@@ -1,6 +1,6 @@
 # Pages
 
-Page components are the UI layer of Eggplant. Each page module exports a **default component** that receives auto-shaped data as props, and optional **mutations** for data modification.
+Page components are the UI layer of Eggplant. Each page module exports a **default component** that receives auto-shaped data as props, and an optional **mutations** object for data modification.
 
 ## Auto-Shape
 

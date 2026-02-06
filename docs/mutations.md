@@ -4,7 +4,7 @@ Mutations in Eggplant are **isomorphic** --- the same declaration works server-s
 
 ## Declaring Mutations
 
-Export a `mutations` object from your page file alongside `shape` and the default component:
+Export a `mutations` object from your page file alongside the default component:
 
 ```typescript
 // routes/channel.$channelId.tsx
@@ -115,7 +115,7 @@ The route params (e.g., `channelId: 'ch-1'`) come from the hydration context ---
 Mutations are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server responds:
 
 1. The framework derives a tuple from your `argsFn` result and inserts it into the local tuple store
-2. `autoShape` + your `shape` function run client-side, producing updated props
+2. `autoShape` runs client-side, producing updated props
 3. React re-renders immediately with the new data visible
 4. The POST to the server happens in parallel
 5. When the server confirms via WebSocket, the optimistic data is silently replaced with real data
@@ -132,7 +132,7 @@ After a mutation executes on the server:
 2. **PgListener** receives the notification and checks which cached views might be affected
 3. Affected views are re-queried and diffed against the cache
 4. **WebSocket** broadcasts the updated tuples to subscribed clients
-5. The client's **TupleStore** applies the server patch, reconciles any pending optimistic ops, and re-derives shaped data via `autoShape` + `shape`
+5. The client's **TupleStore** applies the server patch, reconciles any pending optimistic ops, and re-derives shaped data via `autoShape`
 6. React re-renders with the confirmed data
 
 This means after `sendMessage()` resolves, the new message automatically appears for **all** users viewing that channel --- the sender saw it immediately (optimistic), and other users see it as soon as the WebSocket patch arrives.

@@ -34,8 +34,8 @@ export default function Workspace({ channels }) {
 When React encounters a `<Frame>` during server rendering:
 
 1. **Match** --- the `src` is matched against the route table to find the target route and extract parameters
-2. **Resolve** --- the target route's page module is dynamically imported, providing both the `shape` function and the React component
-3. **Execute** --- the target route's view queries run against Prisma, and the shape function transforms the tuples into props
+2. **Resolve** --- the target route's page module is dynamically imported, providing the React component
+3. **Execute** --- the target route's view queries run against Prisma, and auto-shape nests the flat tuples into props
 4. **Render** --- the sub-page component renders inline, wrapped in its own `FrameContext`
 
 The Frame uses React 19's `use()` hook to suspend while this pipeline runs. This means Frames are Suspense boundaries --- the outer page shell streams to the browser immediately, and each Frame streams in as its data resolves.

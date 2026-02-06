@@ -232,10 +232,16 @@ To get started, configure your `vite.config.ts` to use the Eggplant plugin:
 ```typescript
 // vite.config.ts
 import { defineConfig } from 'vite'
-import eggplant from 'eggplant/plugin'
+import eggplant from './framework/plugin'
 
 export default defineConfig({
-  plugins: [eggplant()],
+  plugins: [
+    eggplant({
+      routes: './routes.ts',
+      schema: './schema.prisma',
+      routesDir: './routes',
+    }),
+  ],
 })
 ```
 
@@ -304,4 +310,4 @@ The query planner executes in this order:
 3. `membership` --- filtered by `$workspaceId`, produces `?memberId`
 4. `member` (user) --- joined on `?memberId` from step 3
 
-The auto-shape output from this view is ready to use directly as component props. See [Pages and Shape Functions](./pages.md) for how to use auto-shaped data and optional custom transforms.
+The auto-shape output from this view is ready to use directly as component props. See [Pages](./pages.md) for how to use auto-shaped data in your components.

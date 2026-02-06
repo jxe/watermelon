@@ -26,7 +26,7 @@ WebSocket broadcast (tuples + rawRows to subscribers)
 Client TupleStore applies patch --> reconcile optimistic ops
     |
     v
-autoShape + shape --> re-render with confirmed data
+autoShape --> re-render with confirmed data
 ```
 
 ## Server Components
@@ -107,7 +107,7 @@ The WS server maintains:
 - A map of connected clients and their subscriptions
 - A reverse index from cache keys to subscribed clients
 
-When `onDiff` is called, the server broadcasts the updated tuples and rawRows to all subscribers of that cache key. The client then runs `autoShape` + `shape` locally to derive the final component props.
+When `onDiff` is called, the server broadcasts the updated tuples and rawRows to all subscribers of that cache key. The client then runs `autoShape` locally to derive the final component props.
 
 ## Client Components
 
@@ -117,7 +117,7 @@ On page load, the client:
 
 1. Reads `window.__EGGPLANT__` (pattern, params, tuples, rawRows, nestingTree, clauseMeta)
 2. Dynamically imports the page module
-3. Verifies client-side shaping matches server by running `autoShape(nestingTree, rawRows, tuples)` + `shape()`
+3. Verifies client-side shaping matches server by running `autoShape(nestingTree, rawRows, tuples)`
 4. Initializes the router with tuple data
 5. Renders with `hydrateRoot` --- the `App` component creates a `TupleStore` and binds mutations with optimistic update support
 6. Subscribes to WebSocket for the current route
@@ -128,7 +128,7 @@ The client-side tuple store holds raw tuples and re-derives shaped data locally:
 
 - Stores base `tuples` and `rawRows` (from server)
 - Layers optimistic ops on top (creates, updates, deletes from pending mutations)
-- Runs `autoShape` + optional `shape` function to produce component props
+- Runs `autoShape` to produce component props
 - Uses `useSyncExternalStore` for efficient React integration
 - Reconciles optimistic ops when server patches arrive
 
@@ -178,7 +178,7 @@ The Vite plugin automatically generates the client entry, registering page modul
 5. PgListener receives notification, finds cached view for `/channel/ch-1`
 6. Re-queries the channel view, diffs tuples, updates cache
 7. WS broadcasts `{ type: 'patch', pattern, params, tuples, rawRows }` to User A and User B
-8. Both clients' TupleStores apply the server patch, reconcile optimistic ops, run `autoShape` + `shape`
+8. Both clients' TupleStores apply the server patch, reconcile optimistic ops, run `autoShape`
 9. React re-renders with the confirmed data (User B's optimistic message is seamlessly replaced with the real one)
 
 All of this happens automatically --- no manual refetch or polling needed.
@@ -192,7 +192,7 @@ Live updates rely on primary keys to diff tuples. The framework:
 3. Adds `_pk` to every tuple in the output
 4. Uses `_pk` for add/remove/change detection in diffs
 
-Shape functions don't need to use `_pk` --- it's there for the framework's internal diffing.
+Components don't need to use `_pk` --- it's there for the framework's internal diffing.
 
 ## Known Limitations
 

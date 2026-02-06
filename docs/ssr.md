@@ -9,7 +9,7 @@ When a request hits a page route:
 1. **Match** --- the URL is matched against the route table, extracting parameters
 2. **Cache check** --- if the route is cached, use cached shaped data; otherwise continue
 3. **Execute** --- the route's query plan runs against Prisma, producing tuples
-4. **Shape** --- the page module's `shape` function transforms tuples into props
+4. **Auto-shape** --- flat tuples are nested into hierarchical JSON via the join graph
 5. **Cache store** --- tuples and shaped data are stored in the TupleCache
 6. **Resolve** --- the page component module is dynamically imported from `pagesDir`
 7. **Render** --- React's `renderToPipeableStream` renders the component tree to a Node.js stream
@@ -107,7 +107,7 @@ After the server-rendered HTML loads, the client:
 
 1. **Read context** --- `window.__EGGPLANT__` provides pattern, params, tuples, rawRows, nestingTree, and clauseMeta
 2. **Load page module** --- dynamically imports the page component based on pattern
-3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows, tuples)` + `shape()` client-side to confirm it matches server output
+3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows, tuples)` client-side to confirm it matches server output
 4. **Hydrate** --- calls `hydrateRoot()` with an `App` component that creates a `TupleStore`
 5. **Bind mutations** --- patches the page's `mutations` export with the TupleStore for optimistic updates
 6. **Subscribe** --- opens a WebSocket and subscribes to the current route
@@ -168,7 +168,7 @@ After hydration, pages automatically receive updates:
 1. Server mutation triggers `pg_notify`
 2. PgListener receives notification, re-queries affected views
 3. WebSocket broadcasts new tuples/rawRows to subscribers
-4. `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape` + `shape`
+4. `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape`
 5. Component re-renders with confirmed data
 
 For the mutation caller, the update is **optimistic** --- the UI updates instantly before step 1, and the server confirmation silently replaces the optimistic data. For other clients, the update arrives via WebSocket. No manual refetch or polling needed.
