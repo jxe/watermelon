@@ -18,12 +18,13 @@ export default routes({
   },
 
   '/channel/:channelId': {
+    frameOnly: true,              // only renders inside a Frame
+    page: 'channel.$channelId',   // optional: custom page filename
     data: `
       channel(id: $channelId, name, topic)
       message(channelId: $channelId, id, body, authorId: ?authorId, createdAt)
       author: user(id: ?authorId, name, avatar)
     `,
-    page: 'channel.$channelId',   // optional: custom page filename
   },
 })
 ```
@@ -32,6 +33,7 @@ export default routes({
 
 - **`data`** (required) --- a datalog query string declaring what data to fetch
 - **`page`** (optional) --- custom page component filename (without extension). If omitted, the filename is derived from the route pattern.
+- **`frameOnly`** (optional) --- when `true`, the route can only render inside a `<Frame>`, not as a standalone page. Direct navigation returns 404, but the JSON API endpoint still works. See [Frames](./frames.md) for details.
 
 ## URL Patterns
 
@@ -55,7 +57,7 @@ Every route serves two response types from the same URL:
 GET /workspace/ws-1
 ```
 
-Returns a streamed HTML page rendered server-side.
+Returns a streamed HTML page rendered server-side. Routes marked `frameOnly` return 404 for direct SSR requests.
 
 ### JSON API
 
@@ -63,7 +65,7 @@ Returns a streamed HTML page rendered server-side.
 GET /api/workspace/ws-1
 ```
 
-Returns the shaped JSON data directly. The `/api` prefix is stripped before matching.
+Returns the shaped JSON data directly. The `/api` prefix is stripped before matching. JSON API endpoints work for all routes, including `frameOnly` routes (Frames need them to fetch data on the client).
 
 You can also request JSON from the primary URL by sending `Accept: application/json`:
 

@@ -65,7 +65,7 @@ Every route is accessible multiple ways:
 - [Mutations](./mutations.md) --- isomorphic mutations, the `mutate()` function, type safety, and live update integration
 - [Optimistic Updates](./optimistic-updates.md) --- automatic optimistic mutations, client-side tuple store, reconciliation, and rollback
 - [Live Updates](./live-updates.md) --- change notification, caching, diffing, WebSocket broadcast, and client hydration
-- [Frames](./frames.md) --- composable route embedding with `<Frame>`, nesting, streaming behavior, live updates, and safety features
+- [Frames](./frames.md) --- named frames, query param navigation, `frameOnly` routes, composable route embedding, streaming, and safety features
 - [Streaming SSR](./ssr.md) --- how pages render, the Shell, Suspense boundaries, client hydration, and the rendering pipeline
 - [Schema Integration](./schema.md) --- Prisma schema parsing, type generation, primary keys, and the codegen pipeline
 
@@ -78,8 +78,9 @@ framework/
     mutations.ts          - mutate() declaration helper and executeMutation() runtime
     routes.ts             - Browser-safe route matching (no Node.js deps)
     react/
-      Frame.tsx           - Frame component (Suspense-based route embedding)
+      Frame.tsx           - Frame component (named frames, query param resolution)
       context.ts          - FrameContext for sub-route resolution during SSR
+      router.ts           - Client-side router with query-only navigation
       hydrate.ts          - Client-side hydration with live updates
       tupleStore.ts       - Client-side tuple store with optimistic update support
       useLiveData.ts      - React hook for TupleStore + WebSocket subscription
@@ -100,14 +101,14 @@ framework/
       Shell.tsx           - HTML document shell with hydration data injection
       pages.ts            - Route pattern to page component resolver
 
-routes.ts                 - Route definitions
+routes.ts                 - Route definitions (with frameOnly support)
 schema.prisma             - Prisma schema (Workspace, Channel, User, Message, Membership)
 routes/                   - Page components for each route
 generated/
   eggplant.types.ts       - Generated TypeScript types
 vite.config.ts            - Vite config using the eggplant Vite plugin
-db.ts                     - Prisma client + pg Pool setup
-seed.ts                   - Database seed script
+lib/db.ts                 - Prisma client + pg Pool setup
+scripts/seed.ts           - Database seed script
 styles.css                - Styles
 ```
 

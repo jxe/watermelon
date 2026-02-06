@@ -75,8 +75,9 @@ During SSR, a `FrameContext` is provided at the top of the render tree. It carri
 - `pagesDir` --- path to page component files
 - `depth` --- current nesting level (starts at 0)
 - `frameStack` --- set of URLs currently being rendered (for circular detection)
+- `searchParams` --- the request's query string as `URLSearchParams` (for named frame resolution)
 
-Each nested Frame creates a child context with `depth + 1` and the Frame's `src` added to `frameStack`.
+Each nested Frame creates a child context with `depth + 1` and the Frame's `src` added to `frameStack`. The `searchParams` field allows named Frames to resolve their src server-side from the request's query string (e.g., `?main=/channel/ch-1`).
 
 ## Error Handling
 

@@ -25,6 +25,7 @@ import { routes } from 'eggplant'
 
 export default routes({
   '/channel/:channelId': {
+    frameOnly: true,
     page: 'channel.$channelId',
     data: `
       channel(id: $channelId, name, topic)
@@ -41,27 +42,34 @@ export default routes({
 
 ### 🖼 Frames — Composable Route Embedding
 
-`<Frame>` embeds another route's fully-rendered output inline. No iframes. No client-side fetch. During SSR, each Frame is a Suspense boundary — the page shell streams immediately, and Frames fill in as their data resolves:
+`<Frame>` embeds another route's fully-rendered output inline. No iframes. No client-side fetch. During SSR, each Frame is a Suspense boundary — the page shell streams immediately, and Frames fill in as their data resolves.
+
+Named Frames bind to URL query parameters, enabling multi-panel layouts where each panel's content is URL-controlled:
 
 ```tsx
 import { Frame } from 'eggplant/react'
 
-export default function Workspace({ workspace, channel }) {
+export default function Workspace({ workspace, channel, membership }) {
   return (
     <div style={{ display: 'flex' }}>
-      <nav>{/* sidebar */}</nav>
+      <nav>
+        {channel.map(ch => (
+          <a href={`?main=/channel/${ch.id}`}># {ch.name}</a>
+        ))}
+        {membership.map(m => (
+          <a href={`?profile=/user/${m.userId}`}>{m.member?.name}</a>
+        ))}
+      </nav>
       <main>
-        <Frame
-          src={`/channel/${channel[0].id}`}
-          fallback={<p>Loading chat...</p>}
-        />
+        <Frame name="main" defaultSrc={`/channel/${channel[0]?.id}`} fallback={<p>Loading chat...</p>} />
       </main>
+      <Frame name="profile" />
     </div>
   )
 }
 ```
 
-Frames can nest, have circular reference detection, and depth limits. They get live updates too.
+Links starting with `?` navigate frames without refetching page data. Routes can be marked `frameOnly: true` so they only render inside Frames, never as standalone pages. Frames can nest, have circular reference detection, and depth limits. They get live updates too.
 
 ### ⚡ Automatic Live Updates
 
@@ -111,8 +119,8 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │    channel.$channelId.message.$messageId.tsx                       │
 │    user.$userId.tsx                                                │
 │  vite.config.ts       Vite config using the eggplant plugin       │
-│  db.ts                Prisma client + pg Pool setup                │
-│  seed.ts              Database seed script                         │
+│  lib/db.ts            Prisma client + pg Pool setup                │
+│  scripts/seed.ts      Database seed script                         │
 │  styles.css           Tailwind CSS entry                           │
 │                                                                    │
 ├─── Framework ──────────────────────────────────────────────────────┤
@@ -123,8 +131,9 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │      mutations.ts     mutate() + optimistic update machinery       │
 │      routes.ts        Browser-safe route matching                  │
 │      react/                                                        │
-│        Frame.tsx      Suspense-based route embedding               │
+│        Frame.tsx      Named frames, query param resolution         │
 │        Link.tsx       Client-side navigation                       │
+│        router.ts      Client-side router, frame navigation         │
 │        hydrate.ts     Client hydration with live update setup      │
 │        tupleStore.ts  Client tuple store with optimistic support   │
 │        useLiveData.ts React hook for TupleStore + WebSocket        │
@@ -223,13 +232,13 @@ Every route is accessible multiple ways:
 
 ## Docs
 
-Detailed documentation for each subsystem lives in [`docs/`](./docs):
+Detailed documentation for each subsystem lives in [`framework/docs/`](./framework/docs):
 
 - [Routes and Views](./framework/docs/routes.md) — datalog syntax, joins, auto-shape output
 - [Pages](./framework/docs/pages.md) — component structure, typing, mutations
 - [Mutations](./framework/docs/mutations.md) — isomorphic mutations, `mutate()`, type safety
 - [Optimistic Updates](./framework/docs/optimistic-updates.md) — zero-config optimistic UI, reconciliation
 - [Live Updates](./framework/docs/live-updates.md) — pg_notify, caching, diffing, WebSocket broadcast
-- [Frames](./framework/docs/frames.md) — composable route embedding, streaming, nesting
+- [Frames](./framework/docs/frames.md) — named frames, query param navigation, frameOnly routes, streaming
 - [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen

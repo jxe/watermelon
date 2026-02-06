@@ -4,21 +4,28 @@ Frames are Eggplant's mechanism for composable route embedding. The `<Frame>` co
 
 ## Basic Usage
 
+A Frame can be given an explicit `src`, or a `name` that maps it to a URL query parameter:
+
 ```tsx
 import { Frame } from 'eggplant/react'
 
-export default function Workspace({ channels }) {
-  const defaultChannel = channels[0]
-
+export default function Workspace({ workspace, channel, membership }) {
   return (
-    <div>
-      <nav>{/* sidebar */}</nav>
-      <main>
-        <Frame
-          src={`/channel/${defaultChannel.id}`}
-          fallback={<p>Loading chat...</p>}
-        />
-      </main>
+    <div style={{ display: 'flex' }}>
+      <nav>
+        {channel.map(ch => (
+          <a key={ch.id} href={`?main=/channel/${ch.id}`}>#{ch.name}</a>
+        ))}
+        {membership.map(m => (
+          <a key={m.userId} href={`?profile=/user/${m.userId}`}>{m.member?.name}</a>
+        ))}
+      </nav>
+
+      {/* Reads src from ?main= in URL, falls back to first channel */}
+      <Frame name="main" defaultSrc={`/channel/${channel[0]?.id}`} fallback={<p>Loading...</p>} />
+
+      {/* Renders when ?profile= is in the URL, otherwise renders nothing */}
+      <Frame name="profile" />
     </div>
   )
 }
@@ -26,17 +33,91 @@ export default function Workspace({ channels }) {
 
 ## Props
 
-- **`src`** (required) --- the URL path of the route to embed (e.g., `/channel/ch-1`). Must match a route defined in your routes file.
-- **`fallback`** (optional) --- React node shown while the frame is loading. Defaults to a "Loading..." div.
+- **`src`** (optional) --- explicit URL path to embed (e.g., `/channel/ch-1`). Takes priority over all other resolution.
+- **`name`** (optional) --- binds the Frame to a URL query parameter. The Frame reads its src from `?{name}=` in the current URL.
+- **`defaultSrc`** (optional) --- fallback URL when no query parameter matches the `name`. If neither a query param nor `defaultSrc` is set, the Frame renders nothing.
+- **`fallback`** (optional) --- React node shown while the Frame is loading. Defaults to a "Loading..." div.
+
+### Resolution priority
+
+```
+explicit src  >  query param matching name  >  defaultSrc  >  render nothing
+```
+
+## Named Frames and Query Param Navigation
+
+Named Frames read their src from the URL query string. This enables multi-panel layouts where each panel's content is controlled by a query parameter:
+
+```
+/workspace/ws1?main=/channel/ch-general&profile=/user/u1
+```
+
+In this URL:
+- The Frame with `name="main"` renders `/channel/ch-general`
+- The Frame with `name="profile"` renders `/user/u1`
+
+### Navigating Frames
+
+Links that start with `?` trigger query-only navigation --- the page data stays the same, only the Frame targets change:
+
+```tsx
+<a href="?main=/channel/ch-engineering">Switch channel</a>
+<a href="?profile=/user/u2">View profile</a>
+<a href="?profile=">Close profile</a>  {/* empty value removes the param */}
+```
+
+Query params are merged with the current URL. Setting a param to an empty string removes it. This navigation is handled by the client-side router without a data refetch --- only the affected Frames re-render.
+
+Multiple params can be set at once:
+
+```tsx
+<a href="?main=/channel/ch-random&profile=">Switch channel and close profile</a>
+```
+
+### Programmatic navigation
+
+```typescript
+import { navigateFrames } from 'eggplant/react'
+
+navigateFrames('?main=/channel/ch-engineering')
+navigateFrames('?profile=', { replace: true })  // replace history entry
+```
+
+## `frameOnly` Routes
+
+Routes can be marked as `frameOnly` to indicate they should only render inside a Frame, never as standalone pages:
+
+```typescript
+export default routes({
+  '/workspace/:workspaceId': {
+    data: `...`,
+  },
+
+  '/channel/:channelId': {
+    frameOnly: true,
+    data: `...`,
+  },
+
+  '/user/:userId': {
+    frameOnly: true,
+    data: `...`,
+  },
+})
+```
+
+When a user navigates directly to a `frameOnly` route (e.g., `/channel/ch-1`), the server returns a 404. The route's JSON API endpoint (`/api/channel/ch-1`) still works --- Frames need it to fetch data on the client.
+
+This is useful for routes that only make sense in context, like a channel panel inside a workspace or a user profile modal.
 
 ## How Frames Work
 
 When React encounters a `<Frame>` during server rendering:
 
-1. **Match** --- the `src` is matched against the route table to find the target route and extract parameters
-2. **Resolve** --- the target route's page module is dynamically imported, providing the React component
-3. **Execute** --- the target route's view queries run against Prisma, and auto-shape nests the flat tuples into props
-4. **Render** --- the sub-page component renders inline, wrapped in its own `FrameContext`
+1. **Resolve src** --- the effective src is determined from props and query params
+2. **Match** --- the src is matched against the route table to find the target route and extract parameters
+3. **Resolve** --- the target route's page module is dynamically imported, providing the React component
+4. **Execute** --- the target route's view queries run against Prisma, and auto-shape nests the flat tuples into props
+5. **Render** --- the sub-page component renders inline, wrapped in its own `FrameContext`
 
 The Frame uses React 19's `use()` hook to suspend while this pipeline runs. This means Frames are Suspense boundaries --- the outer page shell streams to the browser immediately, and each Frame streams in as its data resolves.
 
@@ -58,12 +139,10 @@ Frames can embed pages that themselves contain Frames:
 ```
 /workspace/:workspaceId
   └─ Frame: /channel/:channelId
-       └─ Frame: /user/:userId
+       └─ Frame: /channel/:channelId/message/:messageId
 ```
 
-For example, a workspace page might embed a channel page via Frame, and the channel page might embed a user profile via another Frame. Each level runs its own independent data pipeline.
-
-Each nested Frame creates a child `FrameContext` with an incremented depth counter and an updated frame stack.
+Each level runs its own independent data pipeline. Each nested Frame creates a child `FrameContext` with an incremented depth counter and an updated frame stack.
 
 ## Safety Features
 
@@ -86,16 +165,12 @@ Frames can nest up to 5 levels deep (`MAX_FRAME_DEPTH`). Beyond that limit, the 
 
 If a Frame's `src` doesn't match any defined route, it renders a `<div>` with a `data-frame-error="not-found"` attribute and an error message. The page continues to render normally.
 
-### No FrameContext
-
-If a Frame renders outside of SSR (e.g., on the client without hydration context), it renders its fallback with a `data-frame-error="no-context"` attribute. This is a graceful degradation rather than a crash.
-
 ## Data Attributes
 
 Frame output `<div>` elements include data attributes useful for debugging:
 
 - `data-frame-src` --- always present, the `src` URL of the frame
-- `data-frame-error` --- present on error, one of: `"not-found"`, `"circular"`, `"max-depth"`, `"no-context"`
+- `data-frame-error` --- present on error, one of: `"not-found"`, `"circular"`, `"max-depth"`
 
 ## FrameContext
 
@@ -103,12 +178,13 @@ During SSR, a `FrameContext` is provided at the top of the render tree. It carri
 
 ```typescript
 interface FrameContextValue {
-  routes: RouteDef[]       // full route table for matching
-  prisma: any              // Prisma client for executing queries
-  schema: Schema           // parsed schema for query planning
-  pagesDir: string         // path to page component files
-  depth: number            // current nesting level (starts at 0)
-  frameStack: Set<string>  // URLs currently rendering (circular detection)
+  routes: RouteDef[]              // full route table for matching
+  prisma: any                     // Prisma client for executing queries
+  schema: Schema                  // parsed schema for query planning
+  pagesDir: string                // path to page component files
+  depth: number                   // current nesting level (starts at 0)
+  frameStack: Set<string>         // URLs currently rendering (circular detection)
+  searchParams?: URLSearchParams  // query string from the request (for named frames)
 }
 ```
 
@@ -121,6 +197,21 @@ const childCtx = {
   frameStack: new Set([...parentCtx.frameStack, src]),
 }
 ```
+
+The `searchParams` field is populated from the incoming request during SSR. Named Frames use it to resolve their src server-side. On the client, Frames read from `window.location.search` via the router state instead.
+
+## Client-Side Frames
+
+On the client after hydration, Frames work differently:
+
+1. **Resolve src** --- from props and the router's current query string
+2. **Fetch** --- `GET /api/{src}` to get tuples and nesting metadata
+3. **Load module** --- dynamically import the page component
+4. **Create TupleStore** --- for optimistic updates and live data
+5. **Subscribe** --- open a WebSocket subscription for the frame's route
+6. **Render** --- render the page component with shaped data
+
+Client Frames subscribe to the router state. When query params change (e.g., the user clicks a link that targets a named Frame), the Frame re-resolves its src and fetches new data if the src changed.
 
 ## Caching
 
@@ -142,41 +233,7 @@ During SSR, each Frame's outer `<div>` includes data attributes for client-side 
 </div>
 ```
 
-- `data-frame-src` --- the literal URL of the frame
-- `data-frame-pattern` --- the route pattern (for subscription)
-- `data-frame-params` --- JSON-encoded route params
-
-### Client-Side Subscription
-
-After hydration, `subscribeToFrames()` discovers all frame elements:
-
-1. Queries `[data-frame-pattern]` to find all frames
-2. Opens a WebSocket connection to `/ws`
-3. Subscribes to each frame's route pattern + params
-4. On receiving a `patch` message, re-renders the matching frame
-
-### Re-rendering on Update
-
-When a patch arrives for a frame's route:
-
-1. Match the patch's pattern + params to frame elements
-2. Load the page module for that pattern
-3. Get or create a React root for the frame element
-4. Render the page component with the new `shapedData`
-
-This uses `createRoot` (not `hydrateRoot`) since we're replacing content, not hydrating server HTML.
-
-### Example Flow
-
-1. User views `/workspace/ws-1` which embeds `/channel/ch-1` via Frame
-2. Both routes are subscribed via WebSocket
-3. A message is sent in `ch-1` (by any user)
-4. Server re-queries the channel view, broadcasts via WS
-5. Client receives patch for `/channel/:channelId` with `channelId: "ch-1"`
-6. Frame element is found and re-rendered with new data
-7. New message appears without page refresh
-
-## Example: Workspace with Embedded Channel
+## Example: Workspace with Named Frames
 
 ```typescript
 // routes.ts
@@ -185,13 +242,24 @@ export default routes({
     data: `
       workspace(id: $workspaceId, name)
       channel(workspaceId: $workspaceId, id, name)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role)
+      member: user(id: ?memberId, name, avatar)
     `,
   },
   '/channel/:channelId': {
+    frameOnly: true,
     data: `
       channel(id: $channelId, name, topic)
       message(channelId: $channelId, id, body, authorId: ?authorId)
       author: user(id: ?authorId, name)
+    `,
+  },
+  '/user/:userId': {
+    frameOnly: true,
+    data: `
+      user(id: $userId, name, avatar, status)
+      membership(userId: $userId, workspaceId: ?workspaceId)
+      workspace: workspace(id: ?workspaceId, name)
     `,
   },
 })
@@ -202,30 +270,36 @@ export default routes({
 import { Frame } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 
-export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
-  const defaultChannel = channel[0]
-
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return (
-    <div style={{ display: 'flex' }}>
+    <div style={{ display: 'flex', height: '100vh' }}>
       <nav>
         <h2>{workspace?.name}</h2>
         <ul>
           {channel.map(ch => (
-            <li key={ch.id}># {ch.name}</li>
+            <li key={ch.id}>
+              <a href={`?main=/channel/${ch.id}`}># {ch.name}</a>
+            </li>
+          ))}
+        </ul>
+        <ul>
+          {membership.map(m => (
+            <li key={m.userId}>
+              <a href={`?profile=/user/${m.userId}`}>{m.member?.name}</a>
+            </li>
           ))}
         </ul>
       </nav>
 
       <main>
-        {defaultChannel ? (
-          <Frame
-            src={`/channel/${defaultChannel.id}`}
-            fallback={<p>Loading chat...</p>}
-          />
-        ) : (
-          <p>No channels yet.</p>
-        )}
+        <Frame
+          name="main"
+          defaultSrc={channel[0] ? `/channel/${channel[0].id}` : undefined}
+          fallback={<p>Loading chat...</p>}
+        />
       </main>
+
+      <Frame name="profile" />
     </div>
   )
 }
@@ -233,7 +307,18 @@ export default function Workspace({ workspace, channel }: RouteProps['/workspace
 
 When a user visits `/workspace/ws-1`:
 
-1. The workspace view executes, fetching workspace and channel data
-2. The page shell (sidebar with channel list) streams immediately
-3. The Frame for `/channel/ch-1` starts resolving --- its view executes, fetching channel, message, and author data
-4. Once the channel data is ready, the Frame's content streams in, replacing the "Loading chat..." fallback
+1. The workspace view executes, fetching workspace, channel, and member data
+2. The page shell (sidebar with channel and member lists) streams immediately
+3. The `main` Frame resolves --- no `?main=` in the URL, so it uses `defaultSrc` and loads the first channel
+4. The `profile` Frame has no query param and no `defaultSrc`, so it renders nothing
+
+When the user clicks a channel link (`?main=/channel/ch-engineering`):
+
+1. The URL updates to `/workspace/ws-1?main=/channel/ch-engineering`
+2. No page data refetch --- only the `main` Frame re-resolves
+3. The `main` Frame fetches `/api/channel/ch-engineering` and renders the new channel
+
+When the user clicks a member link (`?profile=/user/u1`):
+
+1. The URL updates to `/workspace/ws-1?main=/channel/ch-engineering&profile=/user/u1`
+2. The `profile` Frame now has a src and renders the user profile (which includes its own modal UI)

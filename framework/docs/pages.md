@@ -102,36 +102,35 @@ Run `npm run generate` to produce the type definitions from your routes and sche
 
 ## Embedding Other Routes with Frame
 
-Page components can embed other routes inline using the `<Frame>` component. This is how you compose pages from multiple independent routes without iframes or client-side fetching:
+Page components can embed other routes inline using the `<Frame>` component. This is how you compose pages from multiple independent routes without iframes or client-side fetching.
+
+Frames can be given an explicit `src`, or a `name` that binds them to a URL query parameter:
 
 ```tsx
 import { Frame } from 'eggplant/react'
 
-export default function Workspace({ workspace, channel }: RouteProps['/workspace/:workspaceId']) {
-  const defaultChannel = channel[0]
-
+export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return (
     <div style={{ display: 'flex' }}>
       <nav>
         <h2>{workspace?.name}</h2>
-        {/* channel list, member list */}
+        {channel.map(ch => (
+          <a key={ch.id} href={`?main=/channel/${ch.id}`}># {ch.name}</a>
+        ))}
+        {membership.map(m => (
+          <a key={m.userId} href={`?profile=/user/${m.userId}`}>{m.member?.name}</a>
+        ))}
       </nav>
       <main>
-        {defaultChannel ? (
-          <Frame
-            src={`/channel/${defaultChannel.id}`}
-            fallback={<p>Loading chat...</p>}
-          />
-        ) : (
-          <p>No channels yet.</p>
-        )}
+        <Frame name="main" defaultSrc={`/channel/${channel[0]?.id}`} fallback={<p>Loading chat...</p>} />
       </main>
+      <Frame name="profile" />
     </div>
   )
 }
 ```
 
-During SSR, each Frame is a Suspense boundary --- the outer page streams immediately while Frames resolve their data concurrently. See [Frames](./frames.md) for the full details on nesting, safety features, and streaming behavior.
+Named Frames read their src from the URL query string (e.g., `?main=/channel/ch-1`). Links starting with `?` trigger query-only navigation --- no page data refetch, only the targeted Frame updates. See [Frames](./frames.md) for the full details on named frames, `frameOnly` routes, nesting, safety features, and streaming behavior.
 
 ## Mutations
 
@@ -179,7 +178,6 @@ Given a workspace route that produces tuples for `workspace`, `channel`, `member
 
 ```typescript
 // routes/workspace.$workspaceId.tsx
-import React from 'react'
 import { Frame } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 
@@ -191,8 +189,6 @@ import type { RouteProps } from '../generated/eggplant.types'
 // }
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
-  const defaultChannel = channel[0]
-
   return (
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
       <nav style={{ width: 240, background: '#3f0e40', color: '#fff', padding: '1em' }}>
@@ -201,7 +197,9 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
         <h3>Channels</h3>
         <ul>
           {channel.map(ch => (
-            <li key={ch.id}># {ch.name}</li>
+            <li key={ch.id}>
+              <a href={`?main=/channel/${ch.id}`}># {ch.name}</a>
+            </li>
           ))}
         </ul>
 
@@ -209,22 +207,22 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
         <ul>
           {membership.map(m => (
             <li key={m.userId}>
-              {m.member?.name ?? 'Unknown'} {m.role === 'admin' && '(admin)'}
+              <a href={`?profile=/user/${m.userId}`}>{m.member?.name ?? 'Unknown'}</a>
+              {m.role === 'admin' && ' (admin)'}
             </li>
           ))}
         </ul>
       </nav>
 
       <main style={{ flex: 1 }}>
-        {defaultChannel ? (
-          <Frame
-            src={`/channel/${defaultChannel.id}`}
-            fallback={<p>Loading chat...</p>}
-          />
-        ) : (
-          <p>No channels yet.</p>
-        )}
+        <Frame
+          name="main"
+          defaultSrc={channel[0] ? `/channel/${channel[0].id}` : undefined}
+          fallback={<p>Loading chat...</p>}
+        />
       </main>
+
+      <Frame name="profile" />
     </div>
   )
 }
