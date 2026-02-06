@@ -1,37 +1,11 @@
 import React from 'react'
-import type { RouteViews } from '../generated/views.types'
+import type { RouteAutoShapes } from '../generated/views.types'
 
-export const shape = ({ user, membership, workspace, channel }: RouteViews['/user/:userId']) => {
-  const channels = channel.map(c => {
-    const ws = workspace.find(w => w.memberWorkspaceId === c.memberWorkspaceId)
-    return {
-      id: c.channelId,
-      name: c.channelName,
-      workspaceId: c.memberWorkspaceId,
-      workspaceName: ws?.workspaceName ?? '',
-    }
-  })
+// No shape function needed — auto-shape provides nested data directly.
 
-  return {
-    name: user[0]?.userName ?? '',
-    avatar: user[0]?.userAvatar ?? null,
-    status: user[0]?.userStatus ?? null,
-    channels,
-  }
-}
+type Props = RouteAutoShapes['/user/:userId']
 
-type Props = ReturnType<typeof shape>
-
-export default function UserProfile({ name, avatar, status, channels }: Props) {
-  // Group channels by workspace
-  const workspaces = new Map<string, { name: string; channels: typeof channels }>()
-  for (const ch of channels) {
-    if (!workspaces.has(ch.workspaceId)) {
-      workspaces.set(ch.workspaceId, { name: ch.workspaceName, channels: [] })
-    }
-    workspaces.get(ch.workspaceId)!.channels.push(ch)
-  }
-
+export default function UserProfile({ user, membership }: Props) {
   return (
     <div style={{ maxWidth: 480, margin: '2em auto', fontFamily: 'sans-serif' }}>
       {/* Profile header */}
@@ -41,24 +15,24 @@ export default function UserProfile({ name, avatar, status, channels }: Props) {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: '2em', fontWeight: 'bold',
         }}>
-          {avatar ? avatar.charAt(0).toUpperCase() : name.charAt(0)}
+          {user?.avatar ? user.avatar.charAt(0).toUpperCase() : (user?.name ?? '?').charAt(0)}
         </div>
         <div>
-          <h1 style={{ margin: 0 }}>{name}</h1>
-          {status && <p style={{ margin: '4px 0 0', color: '#666' }}>{status}</p>}
+          <h1 style={{ margin: 0 }}>{user?.name ?? ''}</h1>
+          {user?.status && <p style={{ margin: '4px 0 0', color: '#666' }}>{user.status}</p>}
         </div>
       </div>
 
-      {/* Channels grouped by workspace */}
-      {Array.from(workspaces.entries()).map(([wsId, ws]) => (
-        <div key={wsId} style={{ marginBottom: '1.5em' }}>
+      {/* Channels grouped by workspace (via membership) */}
+      {membership.map(m => (
+        <div key={m.workspaceId} style={{ marginBottom: '1.5em' }}>
           <h3 style={{ color: '#666', fontSize: '0.9em' }}>
-            <a href={`/workspace/${wsId}`} style={{ color: '#3f0e40', textDecoration: 'none' }}>
-              {ws.name}
+            <a href={`/workspace/${m.workspaceId}`} style={{ color: '#3f0e40', textDecoration: 'none' }}>
+              {m.workspace?.name ?? ''}
             </a>
           </h3>
           <ul style={{ listStyle: 'none', padding: 0 }}>
-            {ws.channels.map(ch => (
+            {(m.channel ?? []).map(ch => (
               <li key={ch.id} style={{ padding: '4px 0' }}>
                 <a href={`/channel/${ch.id}`} style={{ color: '#1264a3', textDecoration: 'none' }}>
                   # {ch.name}

@@ -2,8 +2,10 @@
 
 import { parseView } from './viewParser'
 import { buildQueryPlan, executePlan } from './queryPlanner'
+import type { PlanResults } from './queryPlanner'
 import type { Schema } from './schema'
 import type { RouteDef, RouteEntry } from './routes'
+import { buildNestingTree, autoShape } from './autoShape'
 
 // Re-export core route types + matchRoute (defined in routes.ts, no server-only deps)
 export { matchRoute } from './routes'
@@ -33,15 +35,16 @@ export function routes(map: Record<string, RouteEntry>): RouteDef[] {
 export function compileRoutes(routes: RouteDef[], schema: Schema): void {
   for (const route of routes) {
     route.queryPlan = buildQueryPlan(route.view.parsed, schema)
+    route.nestingTree = buildNestingTree(route.queryPlan)
   }
 }
 
-// Execute a matched route's queries, return raw tuples (no shape applied).
+// Execute a matched route's queries, return plan results with tuples and rawRows.
 export async function executeTuples(
   route: RouteDef,
   params: Record<string, string>,
   prisma: any
-): Promise<any> {
+): Promise<PlanResults> {
   if (!route.queryPlan) {
     throw new Error(`Route ${route.pattern} not compiled — call compileRoutes first`)
   }
@@ -49,16 +52,25 @@ export async function executeTuples(
 }
 
 // Execute a matched route: run queries + apply shape, return shaped result.
+// If shape is provided, auto-shape is applied first and then passed to shape.
+// If shape is omitted, auto-shape result is returned directly.
 export async function executeRoute(
   route: RouteDef,
   params: Record<string, string>,
   prisma: any,
-  shape: (tuples: any) => any
+  shape?: (data: any) => any
 ): Promise<any> {
-  const tuples = await executeTuples(route, params, prisma)
-  return shape(tuples)
+  const { tuples, rawRows } = await executeTuples(route, params, prisma)
+  if (!route.nestingTree) {
+    throw new Error(`Route ${route.pattern} not compiled — call compileRoutes first`)
+  }
+  const shaped = autoShape(route.nestingTree, rawRows, tuples)
+  return shape ? shape(shaped) : shaped
 }
 
+export { buildNestingTree, autoShape } from './autoShape'
+export type { NestingTree, NestingNode } from './autoShape'
+export type { PlanResults } from './queryPlanner'
 export { parseSchema, getPrimaryKey } from './schema'
 export type { Schema } from './schema'
 export { parseView } from './viewParser'

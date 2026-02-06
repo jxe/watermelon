@@ -7,8 +7,10 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { ParsedView } from './viewParser'
-import { Schema, parseSchema, prismaTypeToTS, SchemaModel } from './schema'
+import { Schema, parseSchema, prismaTypeToTS, SchemaModel, getPrimaryKey } from './schema'
 import { RouteDef } from './index'
+import { buildQueryPlan } from './queryPlanner'
+import { buildNestingTree, inferCardinality, NestingNode } from './autoShape'
 
 function findModel(schema: Schema, name: string): SchemaModel | undefined {
   const lower = name.toLowerCase()
@@ -68,6 +70,90 @@ export function generateTupleTypes(route: RouteViewDef, schema: Schema): string 
   return lines.join('\n')
 }
 
+export function generateAutoShapeTypes(route: RouteViewDef, schema: Schema): string {
+  const lines: string[] = []
+  const routeName = routePatternToName(route.routePattern)
+
+  // Build the query plan and nesting tree for this route
+  const plan = buildQueryPlan(route.view, schema)
+  const tree = buildNestingTree(plan)
+
+  // Generate an interface for each node (clause) using column names
+  function generateNodeType(node: NestingNode): string {
+    const typeName = `${routeName}_${capitalize(node.alias)}AutoShape`
+    const nodeLines: string[] = []
+    nodeLines.push(`export interface ${typeName} {`)
+
+    const model = findModel(schema, node.step.table)
+    if (!model) {
+      nodeLines.push(`  // WARNING: unknown model "${node.step.table}"`)
+      nodeLines.push(`}`)
+      return nodeLines.join('\n')
+    }
+
+    // Include all selected columns with their schema types
+    for (const selectField of node.step.select) {
+      const field = model.fields.get(selectField.column)
+      if (!field) continue
+      // Skip relation fields (they are model types, not scalar columns)
+      if (field.isRelation && !field.relationFrom) continue
+
+      const tsType = field.isRelation ? 'string' : prismaTypeToTS(field.type)
+      const optional = field.isOptional ? ' | null' : ''
+      nodeLines.push(`  ${selectField.column}: ${tsType}${optional}`)
+    }
+
+    // Include nested children
+    for (const child of node.children) {
+      const childTypeName = `${routeName}_${capitalize(child.alias)}AutoShape`
+      if (child.cardinality === 'one') {
+        nodeLines.push(`  ${child.alias}: ${childTypeName} | null`)
+      } else {
+        nodeLines.push(`  ${child.alias}: ${childTypeName}[]`)
+      }
+    }
+
+    nodeLines.push(`}`)
+    return nodeLines.join('\n')
+  }
+
+  // Generate types for all nodes (depth-first so children are defined before parents reference them)
+  function collectNodes(node: NestingNode): NestingNode[] {
+    const result: NestingNode[] = []
+    for (const child of node.children) {
+      result.push(...collectNodes(child))
+    }
+    result.push(node)
+    return result
+  }
+
+  const allNodes: NestingNode[] = []
+  for (const root of tree.roots) {
+    allNodes.push(...collectNodes(root))
+  }
+
+  for (const node of allNodes) {
+    lines.push(generateNodeType(node))
+    lines.push('')
+  }
+
+  // Generate the top-level auto-shape interface
+  const autoShapeTypeName = `${routeName}AutoShape`
+  lines.push(`export interface ${autoShapeTypeName} {`)
+  for (const root of tree.roots) {
+    const rootTypeName = `${routeName}_${capitalize(root.alias)}AutoShape`
+    if (root.cardinality === 'one') {
+      lines.push(`  ${root.alias}: ${rootTypeName} | null`)
+    } else {
+      lines.push(`  ${root.alias}: ${rootTypeName}[]`)
+    }
+  }
+  lines.push(`}`)
+  lines.push('')
+
+  return lines.join('\n')
+}
+
 export interface GenerateOptions {
   prismaImportPath?: string   // e.g. '../prisma/client' — relative from output file
   frameworkImportPath?: string // e.g. '../../src/mutations' — relative from output file
@@ -90,6 +176,7 @@ export function generateAllTypes(routes: RouteViewDef[], schema: Schema, opts?: 
   }
 
   const bodies = routes.map(r => generateTupleTypes(r, schema))
+  const autoShapeBodies = routes.map(r => generateAutoShapeTypes(r, schema))
 
   const routeMap: string[] = []
   routeMap.push('export interface RouteViews {')
@@ -98,8 +185,17 @@ export function generateAllTypes(routes: RouteViewDef[], schema: Schema, opts?: 
     routeMap.push(`  '${route.routePattern}': ${name}Tuples`)
   }
   routeMap.push('}')
+  routeMap.push('')
 
-  return lines.join('\n') + '\n' + bodies.join('\n') + '\n' + routeMap.join('\n') + '\n'
+  const autoShapeMap: string[] = []
+  autoShapeMap.push('export interface RouteAutoShapes {')
+  for (const route of routes) {
+    const name = routePatternToName(route.routePattern)
+    autoShapeMap.push(`  '${route.routePattern}': ${name}AutoShape`)
+  }
+  autoShapeMap.push('}')
+
+  return lines.join('\n') + '\n' + bodies.join('\n') + '\n' + autoShapeBodies.join('\n') + '\n' + routeMap.join('\n') + '\n' + autoShapeMap.join('\n') + '\n'
 }
 
 // CLI: generate types from a views module + schema file.

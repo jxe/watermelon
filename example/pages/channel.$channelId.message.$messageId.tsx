@@ -1,23 +1,15 @@
 import React from 'react'
 import { Frame } from '../../src/react/Frame'
-import type { RouteViews } from '../generated/views.types'
+import type { RouteAutoShapes } from '../generated/views.types'
 
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId/message/:messageId']) => {
-  const msg = message[0]
-  const a = author[0]
-  return {
-    channelName: channel[0]?.channelName ?? '',
-    body: msg?.messageBody ?? '',
-    createdAt: msg?.messageCreatedAt ?? new Date(),
-    authorName: a?.authorName ?? 'Unknown',
-    authorAvatar: a?.authorAvatar ?? null,
-    authorId: msg?.messageAuthorId ?? '',
-  }
-}
+// No shape function needed — auto-shape provides nested data directly.
 
-type Props = ReturnType<typeof shape>
+type Props = RouteAutoShapes['/channel/:channelId/message/:messageId']
 
-export default function MessageDetail({ channelName, body, createdAt, authorName, authorAvatar, authorId }: Props) {
+export default function MessageDetail({ channel, message }: Props) {
+  const authorName = message?.author?.name ?? 'Unknown'
+  const authorAvatar = message?.author?.avatar ?? null
+
   return (
     <div style={{
       maxWidth: 600, margin: '2em auto', fontFamily: 'sans-serif',
@@ -25,7 +17,7 @@ export default function MessageDetail({ channelName, body, createdAt, authorName
     }}>
       {/* Modal header */}
       <header style={{ padding: '12px 20px', background: '#f8f8f8', borderBottom: '1px solid #e0e0e0' }}>
-        <h2 style={{ margin: 0, fontSize: '1em' }}>Message in #{channelName}</h2>
+        <h2 style={{ margin: 0, fontSize: '1em' }}>Message in #{channel?.name ?? ''}</h2>
       </header>
 
       {/* Message content */}
@@ -41,9 +33,9 @@ export default function MessageDetail({ channelName, body, createdAt, authorName
           <div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
               <strong>{authorName}</strong>
-              <time style={{ fontSize: '0.75em', color: '#999' }}>{String(createdAt)}</time>
+              <time style={{ fontSize: '0.75em', color: '#999' }}>{String(message?.createdAt ?? '')}</time>
             </div>
-            <p style={{ margin: '8px 0 0', fontSize: '1.1em' }}>{body}</p>
+            <p style={{ margin: '8px 0 0', fontSize: '1.1em' }}>{message?.body ?? ''}</p>
           </div>
         </div>
       </div>
@@ -53,7 +45,7 @@ export default function MessageDetail({ channelName, body, createdAt, authorName
         <h3 style={{ margin: '0 0 12px', fontSize: '0.85em', color: '#666', textTransform: 'uppercase' }}>
           About the author
         </h3>
-        <Frame src={`/user/${authorId}`} fallback={<p>Loading profile...</p>} />
+        <Frame src={`/user/${message?.authorId ?? ''}`} fallback={<p>Loading profile...</p>} />
       </div>
     </div>
   )

@@ -104,30 +104,59 @@ export interface WorkspaceWorkspaceIdTuples {
 }
 ```
 
-3. **A `RouteViews` map** --- connects route patterns to their tuple types
+3. **A `RouteViews` map** --- connects route patterns to their flat tuple types (legacy)
 
 ```typescript
 export interface RouteViews {
   '/workspace/:workspaceId': WorkspaceWorkspaceIdTuples
   '/channel/:channelId': ChannelChannelIdTuples
-  '/user/:userId': UserUserIdTuples
-  '/channel/:channelId/message/:messageId': ChannelChannelIdMessageMessageIdTuples
+  // ...
+}
+```
+
+4. **Auto-shape interfaces per clause** --- using column names (not variable names) with nested children
+
+```typescript
+export interface ChannelChannelId_MessageAutoShape {
+  id: string
+  channelId: string
+  body: string
+  authorId: string
+  createdAt: Date
+  author: ChannelChannelId_AuthorAutoShape | null  // nested child
+}
+```
+
+5. **A `RouteAutoShapes` map** --- connects route patterns to their auto-shaped types
+
+```typescript
+export interface RouteAutoShapes {
+  '/workspace/:workspaceId': WorkspaceWorkspaceIdAutoShape
+  '/channel/:channelId': ChannelChannelIdAutoShape
+  // ...
 }
 ```
 
 ### Using Generated Types
 
-Import `RouteViews` in your page files to type the shape function's input:
+Import `RouteAutoShapes` in your page files to type auto-shaped props:
 
 ```typescript
-import type { RouteViews } from '../generated/views.types'
+import type { RouteAutoShapes } from '../generated/views.types'
 
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  // channel is ChannelChannelId_ChannelTuple[]
-  // message is ChannelChannelId_MessageTuple[]
-  // author is ChannelChannelId_AuthorTuple[]
-}
+// Without shape function: use auto-shaped type directly
+type Props = RouteAutoShapes['/workspace/:workspaceId']
+export default function Workspace({ workspace, channel, membership }: Props) { ... }
+
+// With shape function: receives auto-shaped data, returns custom structure
+export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
+  ...data.channel,
+  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
+})
+type Props = ReturnType<typeof shape>
 ```
+
+The legacy `RouteViews` interface (flat tuples with variable names) is still generated for backward compatibility.
 
 ### Type Flow
 
@@ -136,12 +165,12 @@ The type chain from schema to component props:
 ```
 Prisma schema (String, Int, Boolean, ...)
   -> codegen maps to TypeScript types (string, number, boolean, ...)
-  -> tuple interfaces (variable names as keys, schema types as values)
-  -> RouteViews['/pattern'] (shape function input type)
-  -> ReturnType<typeof shape> (component props type)
+  -> auto-shape interfaces (column names as keys, nested children, schema types as values)
+  -> RouteAutoShapes['/pattern'] (component props or shape function input type)
+  -> ReturnType<typeof shape> (component props when using a custom shape)
 ```
 
-No manual type annotations needed beyond the `RouteViews` import. The shape function's return type flows through to the component automatically via `ReturnType<typeof shape>`.
+No manual type annotations needed beyond the `RouteAutoShapes` import.
 
 ### Typed Mutations
 

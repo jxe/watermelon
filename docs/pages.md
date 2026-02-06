@@ -1,16 +1,64 @@
 # Pages and Shape Functions
 
-Page components are the UI layer of Viewpoint. Each page module exports a **shape function** that transforms flat tuples into nested props, optional **mutations** for data modification, and a **default component** that renders those props.
+Page components are the UI layer of Viewpoint. Each page module exports a **default component** that receives data as props, optional **mutations** for data modification, and an optional **shape function** for custom transforms like sorting or computed fields.
+
+## Auto-Shape
+
+The framework automatically nests flat tuples into hierarchical JSON based on the join structure in your datalog view. This means most pages don't need a shape function at all --- the data arrives already nested with proper column names.
+
+Given this view:
+
+```
+channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
+message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
+author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+```
+
+Auto-shape produces:
+
+```json
+{
+  "channel": { "id": "ch-1", "name": "general", "topic": "..." },
+  "message": [
+    {
+      "id": "msg1", "channelId": "ch-1", "body": "Hello",
+      "authorId": "u1", "createdAt": "2026-02-03T09:00:00Z",
+      "author": { "id": "u1", "name": "Alice", "avatar": "AC" }
+    }
+  ]
+}
+```
+
+Key properties of auto-shape:
+
+- **Field names are column names** from the schema (`body`, not `messageBody`)
+- **Primary keys included** as real fields (`id`)
+- **Param-filtered columns included** (e.g., `channelId` on message)
+- **Cardinality detected automatically**: PK-filtered or PK-joined clauses become singular objects; others become arrays
+- **Children nested by join graph**: shared variables determine parent-child relationships
 
 ## Page Component Structure
 
-Every page module exports:
+A minimal page module only needs a default component:
+
+```typescript
+// pages/workspace.$workspaceId.tsx
+import React from 'react'
+import type { RouteAutoShapes } from '../generated/views.types'
+
+type Props = RouteAutoShapes['/workspace/:workspaceId']
+
+export default function Workspace({ workspace, channel, membership }: Props) {
+  return <div>...</div>
+}
+```
+
+For custom transforms, add an optional shape function:
 
 ```typescript
 // pages/channel.$channelId.tsx
-import { mutate, type RouteViews } from '../generated/views.types'
+import { mutate, type RouteAutoShapes } from '../generated/views.types'
 
-// 1. Optional: mutations for this route
 export const mutations = {
   sendMessage: mutate('message', 'create',
     (params, input: { body: string; authorId: string }) => ({
@@ -19,18 +67,18 @@ export const mutations = {
   ),
 }
 
-// 2. Required: shape function (transforms tuples to props)
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  return { /* nested data for the component */ }
-}
+// Optional: custom shape for sorting (receives auto-shaped data)
+export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
+  ...data.channel,
+  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
+})
 
-// 3. Required: React component
-export default function Channel(props) {
+type Props = ReturnType<typeof shape>
+
+export default function Channel({ id, name, topic, messages }: Props) {
   return <div>...</div>
 }
 ```
-
-The component receives the return value of `shape` as its props.
 
 ## File Resolution
 
@@ -47,70 +95,49 @@ The framework tries extensions in order: `.tsx`, `.ts`, `.jsx`, `.js`.
 
 If you provide a `page` field in the route entry, that name is used instead of the auto-derived one.
 
-## Shape Functions
+## Shape Functions (Optional)
 
-Shape functions transform the flat tuples produced by a view into the nested structure your component needs. They receive the tuple output (an object keyed by clause alias, where each value is an array of tuples) and return the props for the component.
+Shape functions are now **optional**. When present, they receive the auto-shaped data (not raw flat tuples) and can apply custom transforms:
 
 ```typescript
-// pages/channel.$channelId.tsx
-
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  const messages = message
-    .map(m => {
-      const a = author.find(a => a.messageAuthorId === m.messageAuthorId)
-      return {
-        id: m.messageId,
-        body: m.messageBody,
-        createdAt: m.messageCreatedAt,
-        authorName: a?.authorName ?? 'Unknown',
-        authorAvatar: a?.authorAvatar ?? null,
-      }
-    })
-    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
-
-  return {
-    channelName: channel[0]?.channelName ?? '',
-    topic: channel[0]?.channelTopic ?? null,
-    messages,
-  }
-}
+export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
+  ...data.channel,
+  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
+})
 ```
 
-Shape functions are **pure**: `(tuples) => shapedJSON`. No side effects, no async, easy to test.
+Shape functions are **pure**: `(autoShaped) => customShaped`. No side effects, no async, easy to test.
 
-### What Shape Functions Do
+### When You Need a Shape Function
 
-Views produce flat, relational data --- separate arrays of tuples for each clause. Shape functions are where you:
+You only need a shape function when the auto-shaped structure isn't quite right for your component:
 
-- **Join** related tuples together (e.g., matching authors to messages by a shared ID)
-- **Nest** data into the hierarchy your UI expects (e.g., messages grouped under a channel)
-- **Sort** results (e.g., messages by timestamp)
-- **Extract** singleton values from arrays (e.g., `channel[0]?.channelName`)
-- **Provide defaults** for missing or optional data (e.g., `?? 'Unknown'`)
+- **Sorting** results (e.g., messages by timestamp)
+- **Computing derived fields** (e.g., formatting dates, combining fields)
+- **Restructuring** the auto-shaped output (e.g., merging a singleton clause's fields to the top level)
 
-## Typing Shape Functions
+When you don't need any of these, skip the shape export entirely and use auto-shaped data directly as props.
 
-Import the generated `RouteViews` interface to type the tuples argument:
+## Typing
 
-```typescript
-import type { RouteViews } from '../generated/views.types'
-
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  // channel, message, author are all properly typed arrays
-}
-```
-
-The component props type flows from the shape function's return type:
+Import the generated `RouteAutoShapes` interface to type auto-shaped data:
 
 ```typescript
+import type { RouteAutoShapes } from '../generated/views.types'
+
+// Without shape: use RouteAutoShapes directly as Props
+type Props = RouteAutoShapes['/workspace/:workspaceId']
+export default function Workspace({ workspace, channel, membership }: Props) { ... }
+
+// With shape: use ReturnType<typeof shape> as Props
+export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({ ... })
 type Props = ReturnType<typeof shape>
-
-export default function Channel({ channelName, topic, messages }: Props) {
-  // ...
-}
+export default function Channel(props: Props) { ... }
 ```
 
-No manual type annotations needed beyond the `RouteViews` import. Run `npm run generate` to produce the type definitions from your routes and schema (see [Schema Integration](./schema.md) for details on codegen).
+The legacy `RouteViews` interface (flat tuples with variable names) is still generated for backward compatibility.
+
+Run `npm run generate` to produce the type definitions from your routes and schema (see [Schema Integration](./schema.md) for details on codegen).
 
 ## Embedding Other Routes with Frame
 
@@ -187,57 +214,44 @@ See [Mutations](./mutations.md) for full documentation on the `mutate()` functio
 
 ## Full Example
 
-Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file:
+Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file using auto-shape (no shape function needed):
 
 ```typescript
 // pages/workspace.$workspaceId.tsx
 import React from 'react'
 import { Frame } from 'viewpoint/react'
-import type { RouteViews } from '../generated/views.types'
+import type { RouteAutoShapes } from '../generated/views.types'
 
-export const shape = ({ workspace, channel, membership, member }: RouteViews['/workspace/:workspaceId']) => {
-  const members = membership.map(m => {
-    const u = member.find(u => u.memberId === m.memberId)
-    return {
-      userId: m.memberId,
-      name: u?.memberName ?? 'Unknown',
-      avatar: u?.memberAvatar ?? null,
-      role: m.memberRole,
-    }
-  })
+// No shape function needed — auto-shape provides nested data:
+// {
+//   workspace: { id, name },
+//   channel: [{ id, workspaceId, name, topic }],
+//   membership: [{ id, workspaceId, userId, role, member: { id, name, avatar } }]
+// }
 
-  return {
-    workspaceName: workspace[0]?.workspaceName ?? '',
-    channels: channel.map(c => ({
-      id: c.channelId,
-      name: c.channelName,
-      topic: c.channelTopic ?? null,
-    })),
-    members,
-  }
-}
+type Props = RouteAutoShapes['/workspace/:workspaceId']
 
-type Props = ReturnType<typeof shape>
-
-export default function Workspace({ workspaceName, channels, members }: Props) {
-  const defaultChannel = channels[0]
+export default function Workspace({ workspace, channel, membership }: Props) {
+  const defaultChannel = channel[0]
 
   return (
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif' }}>
       <nav style={{ width: 240, background: '#3f0e40', color: '#fff', padding: '1em' }}>
-        <h2>{workspaceName}</h2>
+        <h2>{workspace?.name ?? ''}</h2>
 
         <h3>Channels</h3>
         <ul>
-          {channels.map(ch => (
+          {channel.map(ch => (
             <li key={ch.id}># {ch.name}</li>
           ))}
         </ul>
 
-        <h3>Members ({members.length})</h3>
+        <h3>Members ({membership.length})</h3>
         <ul>
-          {members.map(m => (
-            <li key={m.userId}>{m.name} {m.role === 'admin' && '(admin)'}</li>
+          {membership.map(m => (
+            <li key={m.userId}>
+              {m.member?.name ?? 'Unknown'} {m.role === 'admin' && '(admin)'}
+            </li>
           ))}
         </ul>
       </nav>

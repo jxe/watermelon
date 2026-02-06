@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Frame } from '../../src/react/Frame'
-import { mutate, type RouteViews } from '../generated/views.types'
+import { mutate, type RouteAutoShapes } from '../generated/views.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -10,32 +10,15 @@ export const mutations = {
   ),
 }
 
-export const shape = ({ channel, message, author }: RouteViews['/channel/:channelId']) => {
-  const messages = message
-    .map(m => {
-      const a = author.find(a => a.messageAuthorId === m.messageAuthorId)
-      return {
-        id: m.messageId,
-        body: m.messageBody,
-        createdAt: m.messageCreatedAt,
-        authorId: m.messageAuthorId,
-        authorName: a?.authorName ?? 'Unknown',
-        authorAvatar: a?.authorAvatar ?? null,
-      }
-    })
-    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
-
-  return {
-    channelId: (channel[0] as any)?._pk as string ?? '',
-    channelName: channel[0]?.channelName ?? '',
-    topic: channel[0]?.channelTopic ?? null,
-    messages,
-  }
-}
+// Shape is now minimal — just sorting, since auto-shape handles nesting.
+export const shape = (data: RouteAutoShapes['/channel/:channelId']) => ({
+  ...data.channel,
+  messages: [...data.message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),
+})
 
 type Props = ReturnType<typeof shape>
 
-export default function Channel({ channelId, channelName, topic, messages }: Props) {
+export default function Channel({ id, name, topic, messages }: Props) {
   const [text, setText] = useState('')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
 
@@ -51,7 +34,7 @@ export default function Channel({ channelId, channelName, topic, messages }: Pro
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Channel header */}
       <header style={{ padding: '12px 20px', borderBottom: '1px solid #e0e0e0' }}>
-        <h2 style={{ margin: 0 }}>#{channelName}</h2>
+        <h2 style={{ margin: 0 }}>#{name}</h2>
         {topic && <p style={{ margin: '4px 0 0', color: '#666', fontSize: '0.9em' }}>{topic}</p>}
       </header>
 
@@ -77,11 +60,11 @@ export default function Channel({ channelId, channelName, topic, messages }: Pro
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: '0.8em', fontWeight: 'bold', flexShrink: 0,
               }}>
-                {msg.authorAvatar ? msg.authorAvatar.charAt(0).toUpperCase() : msg.authorName.charAt(0)}
+                {msg.author?.avatar ? msg.author.avatar.charAt(0).toUpperCase() : (msg.author?.name ?? '?').charAt(0)}
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <strong>{msg.authorName}</strong>
+                  <strong>{msg.author?.name ?? 'Unknown'}</strong>
                   <time style={{ fontSize: '0.75em', color: '#999' }}>{String(msg.createdAt)}</time>
                 </div>
                 <p style={{ margin: '4px 0 0' }}>{msg.body}</p>
@@ -94,7 +77,7 @@ export default function Channel({ channelId, channelName, topic, messages }: Pro
         {selectedMessageId && (
           <aside style={{ width: 360, borderLeft: '1px solid #e0e0e0', overflowY: 'auto' }}>
             <Frame
-              src={`/channel/${channelId}/message/${selectedMessageId}`}
+              src={`/channel/${id}/message/${selectedMessageId}`}
               fallback={<p style={{ padding: '1em', color: '#999' }}>Loading detail...</p>}
             />
           </aside>
@@ -107,7 +90,7 @@ export default function Channel({ channelId, channelName, topic, messages }: Pro
           type="text"
           value={text}
           onChange={e => setText(e.target.value)}
-          placeholder={`Message #${channelName}`}
+          placeholder={`Message #${name}`}
           style={{
             width: '100%', border: '1px solid #ccc', borderRadius: 4,
             padding: '8px 12px', fontSize: '0.9em', boxSizing: 'border-box',

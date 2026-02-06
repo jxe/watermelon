@@ -165,28 +165,44 @@ author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
 
 Without the `author:` alias, this clause would use `user` as its key in the tuples object. The alias changes the key to `author`, avoiding a conflict if you also have a `user(...)` clause.
 
-## Tuple Output
+## Auto-Shape Output
 
-When a view executes, each clause produces an array of tuples. The result is an object keyed by clause alias:
+When a view executes, the framework automatically nests the results into hierarchical JSON based on the join structure. Field names use the original column names from your schema (not variable names).
 
 ```typescript
-// For the channel view above, you get:
+// For the channel view above, auto-shape produces:
 {
-  channel: [
-    { channelName: "general", channelTopic: "General discussion" }
-  ],
-  message: [
-    { messageId: "m1", messageBody: "Hello", messageAuthorId: "u1", messageCreatedAt: "2024-..." },
-    { messageId: "m2", messageBody: "Hi there", messageAuthorId: "u2", messageCreatedAt: "2024-..." },
-  ],
-  author: [
-    { messageAuthorId: "u1", authorName: "Alice", authorAvatar: null },
-    { messageAuthorId: "u2", authorName: "Bob", authorAvatar: null },
+  channel: {                          // singular (PK-filtered by $channelId)
+    id: "ch-1",
+    name: "general",
+    topic: "General discussion"
+  },
+  message: [                          // array (non-PK filter)
+    {
+      id: "m1", channelId: "ch-1", body: "Hello",
+      authorId: "u1", createdAt: "2024-...",
+      author: {                       // singular child (PK-joined)
+        id: "u1", name: "Alice", avatar: null
+      }
+    },
+    {
+      id: "m2", channelId: "ch-1", body: "Hi there",
+      authorId: "u2", createdAt: "2024-...",
+      author: { id: "u2", name: "Bob", avatar: null }
+    },
   ],
 }
 ```
 
-Column names are replaced by variable names in the output. Only columns bound to `?variables` appear in the tuples --- `$param` and constant filters are applied but not included in the output.
+### How nesting works
+
+- **Join graph determines hierarchy**: shared variables (`?var`) create parent-child relationships. The clause that first mentions a variable is the parent; clauses that consume it become children.
+- **Cardinality is inferred from the schema**: if a clause is filtered/joined on its primary key column, it produces a singular object (or `null`). Otherwise it produces an array.
+- **Root clauses** (no join dependency) become top-level keys in the output.
+
+### Flat tuples (legacy)
+
+The underlying flat tuple arrays (with variable names like `messageBody` instead of `body`) are still available for backward compatibility via `RouteViews` types and the cache/diff system.
 
 ## Server Setup
 
@@ -301,4 +317,4 @@ The query planner executes in this order:
 3. `membership` --- filtered by `$workspaceId`, produces `?memberId`
 4. `member` (user) --- joined on `?memberId` from step 3
 
-See [Pages and Shape Functions](./pages.md) for how to transform these tuples into component props.
+The auto-shape output from this view is ready to use directly as component props. See [Pages and Shape Functions](./pages.md) for how to use auto-shaped data and optional custom transforms.

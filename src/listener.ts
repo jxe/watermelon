@@ -7,7 +7,7 @@
 import { Client as PgClient } from 'pg'
 import { TupleCache, CachedView, ResolvedClauseBindings } from './cache'
 import { diffTuples, TupleDiff, hasDiffChanges } from './diff'
-import { RouteDef, executeTuples } from './index'
+import { RouteDef, executeTuples, autoShape } from './index'
 import { Schema } from './schema'
 import { resolvePageModule } from './react/pages'
 
@@ -101,7 +101,7 @@ export class PgListener {
     if (!route) return
 
     // Re-execute the query plan
-    const newTuples = await executeTuples(route, cached.key.params, this.opts.prisma)
+    const { tuples: newTuples, rawRows: newRawRows } = await executeTuples(route, cached.key.params, this.opts.prisma)
 
     // Diff against cached tuples per step alias
     const diff: Record<string, TupleDiff> = {}
@@ -119,9 +119,10 @@ export class PgListener {
 
     if (!hasChanges) return
 
-    // Re-run the shape function
+    // Auto-shape then optionally apply custom shape function
+    const autoShaped = autoShape(route.nestingTree!, newRawRows, newTuples)
     const pageModule = await resolvePageModule(route.pattern, this.opts.pagesDir, route.page)
-    const newShaped = pageModule.shape(newTuples)
+    const newShaped = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
 
     // Update the cache
     this.opts.cache.set(

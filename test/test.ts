@@ -1,5 +1,5 @@
 // End-to-end test: parses the schema + views, builds query plans,
-// executes against a mock Prisma client, and runs the shape functions.
+// executes against a mock Prisma client, and tests auto-shape + optional shape functions.
 
 import * as fs from 'fs'
 import * as path from 'path'
@@ -13,11 +13,8 @@ import {
 } from '../src'
 import viewRoutes from '../example/routes'
 
-// Import shapes from page modules
-import { shape as workspaceShape } from '../example/pages/workspace.$workspaceId'
+// Import the channel shape (the only page that still has a custom shape)
 import { shape as channelShape } from '../example/pages/channel.$channelId'
-import { shape as userShape } from '../example/pages/user.$userId'
-import { shape as messageDetailShape } from '../example/pages/channel.$channelId.message.$messageId'
 
 // ── Load and parse schema ────────────────────────────────────────
 const schemaSource = fs.readFileSync(
@@ -53,6 +50,18 @@ for (const route of viewRoutes) {
       }).join(', ')
       const selects = step.select.map(s => s.column).join(', ')
       console.log(`    step[${step.alias}]: ${step.prismaModel}.findMany({ where: {${wheres}}, select: {${selects}} })`)
+    }
+  }
+  if (route.nestingTree) {
+    console.log(`    nestingTree: ${route.nestingTree.roots.length} root(s)`)
+    function printNode(node: any, indent: string) {
+      console.log(`${indent}${node.alias} (${node.cardinality})${node.children.length ? ':' : ''}`)
+      for (const child of node.children) {
+        printNode(child, indent + '  ')
+      }
+    }
+    for (const root of route.nestingTree.roots) {
+      printNode(root, '      ')
     }
   }
 }
@@ -129,17 +138,9 @@ function createMockPrisma(data: Record<string, any[]>) {
 
 const mockPrisma = createMockPrisma(mockData)
 
-// Shape lookup by pattern
-const shapes: Record<string, (tuples: any) => any> = {
-  '/workspace/:workspaceId': workspaceShape,
-  '/channel/:channelId': channelShape,
-  '/user/:userId': userShape,
-  '/channel/:channelId/message/:messageId': messageDetailShape,
-}
-
-// ── Test: workspace ──────────────────────────────────────────────
+// ── Test: workspace (auto-shape, no custom shape) ────────────────
 async function testWorkspace() {
-  console.log('\n=== Test: /workspace/ws1 ===')
+  console.log('\n=== Test: /workspace/ws1 (auto-shape) ===')
 
   const match = matchRoute('/workspace/ws1', viewRoutes)
   if (!match) {
@@ -150,14 +151,15 @@ async function testWorkspace() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
+  // No shape function — auto-shape output is used directly
+  const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
 
-// ── Test: channel chat ───────────────────────────────────────────
+// ── Test: channel chat (auto-shape + custom shape for sorting) ───
 async function testChannel() {
-  console.log('\n=== Test: /channel/ch-general ===')
+  console.log('\n=== Test: /channel/ch-general (auto-shape + sort) ===')
 
   const match = matchRoute('/channel/ch-general', viewRoutes)
   if (!match) {
@@ -168,14 +170,15 @@ async function testChannel() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
+  // Channel has a custom shape that sorts messages
+  const result = await executeRoute(match.route, match.params, mockPrisma, channelShape)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
 
-// ── Test: user profile ───────────────────────────────────────────
+// ── Test: user profile (auto-shape, no custom shape) ─────────────
 async function testUser() {
-  console.log('\n=== Test: /user/u1 ===')
+  console.log('\n=== Test: /user/u1 (auto-shape) ===')
 
   const match = matchRoute('/user/u1', viewRoutes)
   if (!match) {
@@ -186,14 +189,15 @@ async function testUser() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
+  // No shape function — auto-shape output is used directly
+  const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }
 
-// ── Test: message detail ─────────────────────────────────────────
+// ── Test: message detail (auto-shape, no custom shape) ───────────
 async function testMessageDetail() {
-  console.log('\n=== Test: /channel/ch-general/message/msg1 ===')
+  console.log('\n=== Test: /channel/ch-general/message/msg1 (auto-shape) ===')
 
   const match = matchRoute('/channel/ch-general/message/msg1', viewRoutes)
   if (!match) {
@@ -204,7 +208,8 @@ async function testMessageDetail() {
   console.log(`  Matched: ${match.route.pattern}`)
   console.log(`  Params: ${JSON.stringify(match.params)}`)
 
-  const result = await executeRoute(match.route, match.params, mockPrisma, shapes[match.route.pattern])
+  // No shape function — auto-shape output is used directly
+  const result = await executeRoute(match.route, match.params, mockPrisma)
   console.log(`  Result:`)
   console.log(JSON.stringify(result, null, 2))
 }

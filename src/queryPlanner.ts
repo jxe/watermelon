@@ -57,6 +57,7 @@ export interface SelectField {
 
 export interface QueryPlan {
   steps: QueryStep[]
+  joins: JoinDep[]
   // Topological order: steps are ordered so dependencies come first
 }
 
@@ -158,36 +159,41 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
     }
   })
   
-  return { steps }
+  return { steps, joins }
+}
+
+export interface PlanResults {
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
 }
 
 export async function executePlan(
   plan: QueryPlan,
   prisma: any,
   params: Record<string, any>
-): Promise<Record<string, Record<string, any>[]>> {
-  const results: Record<string, Record<string, any>[]> = {}
-  // Keep raw (un-renamed) results for join resolution
-  const rawResults: Record<string, Record<string, any>[]> = {}
-  
+): Promise<PlanResults> {
+  const tuples: Record<string, Record<string, any>[]> = {}
+  // Keep raw (un-renamed) results for join resolution and auto-shape
+  const rawRows: Record<string, Record<string, any>[]> = {}
+
   for (const step of plan.steps) {
     // Build Prisma where clause
     const where: Record<string, any> = {}
     let skipStep = false
-    
+
     for (const cond of step.where) {
       switch (cond.kind) {
         case 'param':
           where[cond.column] = coerceParam(params[cond.paramName!], cond.columnType)
           break
-          
+
         case 'constant':
           where[cond.column] = cond.constantValue
           break
-          
+
         case 'join': {
           // Use RAW results (original column names) for join resolution
-          const depResults = rawResults[cond.fromStep!]
+          const depResults = rawRows[cond.fromStep!]
           if (!depResults || depResults.length === 0) {
             skipStep = true
             break
@@ -199,40 +205,40 @@ export async function executePlan(
       }
       if (skipStep) break
     }
-    
+
     if (skipStep) {
-      results[step.alias] = []
-      rawResults[step.alias] = []
+      tuples[step.alias] = []
+      rawRows[step.alias] = []
       continue
     }
-    
+
     // Build Prisma select clause
     const select: Record<string, boolean> = {}
     for (const field of step.select) {
       select[field.column] = true
     }
-    
+
     // Execute query
     const queryArgs: any = {}
     if (Object.keys(where).length > 0) queryArgs.where = where
     if (Object.keys(select).length > 0) queryArgs.select = select
-    
+
     const rows = await prisma[step.prismaModel].findMany(queryArgs)
-    
-    // Store raw results for join resolution by later steps
-    rawResults[step.alias] = rows
-    
+
+    // Store raw results for join resolution by later steps and auto-shape
+    rawRows[step.alias] = rows
+
     // Rename columns to variable names for the tuple output
-    const tuples = rows.map((row: any) => {
+    const renamed = rows.map((row: any) => {
       const tuple: Record<string, any> = { _pk: row[step.pkColumn] }
       for (const { column, variableName } of step.variableBindings) {
         tuple[variableName] = row[column]
       }
       return tuple
     })
-    
-    results[step.alias] = tuples
+
+    tuples[step.alias] = renamed
   }
-  
-  return results
+
+  return { tuples, rawRows }
 }

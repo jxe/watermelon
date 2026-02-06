@@ -6,9 +6,9 @@ Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
 1. **A Prisma schema** --- ground truth for your data model
 2. **A routes file** --- defines all routes, each with a datalog-style view declaring what data to fetch
-3. **Page components** --- React components that export a `shape` function, optional `mutations`, and a default component
+3. **Page components** --- React components that receive auto-shaped nested data as props, with optional `mutations` and optional `shape` functions for custom transforms
 
-The framework handles parsing the datalog, compiling to Prisma queries, executing joins in topological order, passing typed tuple sets to your shape function, rendering the page via streaming SSR, and pushing live updates to connected clients.
+The framework handles parsing the datalog, compiling to Prisma queries, executing joins in topological order, automatically nesting flat tuples into hierarchical JSON via auto-shape, rendering the page via streaming SSR, and pushing live updates to connected clients.
 
 ## Quick Start
 
@@ -51,7 +51,8 @@ src/
   schema.ts        - Prisma schema parser, extracts models/fields/relations
   viewParser.ts    - Parses datalog tagged templates into structured clauses
   queryPlanner.ts  - Compiles parsed views into ordered Prisma query plans
-  codegen.ts       - Generates TypeScript tuple interfaces and typed mutate export
+  autoShape.ts     - Automatic nesting of flat tuples into hierarchical JSON
+  codegen.ts       - Generates TypeScript tuple and auto-shape interfaces
   index.ts         - Core exports: routes(), compileRoutes(), matchRoute(), executeRoute()
   server.ts        - Hono HTTP server with JSON API, SSR, and mutation endpoints
   cache.ts         - Tuple cache with table-based reverse index
@@ -87,11 +88,13 @@ schema.prisma --> Schema Parser --> type info + PK detection
                                        |
 routes.ts (datalog views) --> View Parser --> Query Planner --> Prisma findMany calls
                                        |                            |
-                                 generated types             tuple results (with _pk)
+                                 generated types             flat tuples (per clause)
                                        |                            |
-                                 pages/*.tsx                  shape(tuples)
+                                 pages/*.tsx                  autoShape (nesting tree)
                                 (typed props)                       |
-                                       |                     shaped JSON data
+                                       |                     nested JSON data
+                                       |                            |
+                                       |                     [optional shape fn]
                                        |                            |
                                        +----> renderToPipeableStream (streaming SSR)
                                        |                            |

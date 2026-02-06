@@ -17,14 +17,15 @@ export function patternToFilename(pattern: string): string {
 
 export interface PageModule {
   default: React.ComponentType<any>
-  shape: (tuples: any) => any
+  shape?: (data: any) => any
   mutations?: Record<string, any>
 }
 
 /**
  * Resolve a route pattern to its page module.
- * Returns the module's default export (component) and named shape export.
+ * Returns the module's default export (component) and optional named shape export.
  * If customPage is set, uses that as the filename instead of deriving from pattern.
+ * shape is now optional — when absent, auto-shape is used directly as props.
  */
 export async function resolvePageModule(
   pattern: string,
@@ -38,12 +39,8 @@ export async function resolvePageModule(
   for (const ext of ['.tsx', '.ts', '.jsx', '.js']) {
     try {
       const mod = await import(fullPath + ext)
-      if (!mod.shape) {
-        throw new Error(`Page module "${filename}${ext}" is missing a named "shape" export`)
-      }
       return mod as PageModule
-    } catch (e: any) {
-      if (e.message?.includes('missing a named "shape"')) throw e
+    } catch {
       continue
     }
   }
