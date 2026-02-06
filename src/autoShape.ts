@@ -9,17 +9,36 @@
 import type { QueryPlan, QueryStep } from './queryPlanner'
 import type { JoinDep } from './viewParser'
 
-export interface NestingNode {
+// Client-safe nesting types — no QueryStep reference, serializable as JSON.
+// autoShape() operates on these; the server's NestingNode extends them.
+export interface ClientNestingNode {
   alias: string
-  step: QueryStep
   cardinality: 'one' | 'many'
-  children: NestingNode[]
-  // The shared variable connecting this node to its parent (for filtering child rows)
+  children: ClientNestingNode[]
   joinVariable?: string
+}
+
+export interface ClientNestingTree {
+  roots: ClientNestingNode[]
+}
+
+// Server-side nesting types — extend client types with the full QueryStep.
+export interface NestingNode extends ClientNestingNode {
+  step: QueryStep
+  children: NestingNode[]
 }
 
 export interface NestingTree {
   roots: NestingNode[]
+}
+
+// Metadata about each clause, needed by the client for optimistic mutations.
+export interface ClauseMeta {
+  alias: string
+  table: string        // lowercase table name
+  pkColumn: string
+  variableBindings: { column: string; variableName: string }[]
+  selectColumns: string[]
 }
 
 /**
@@ -119,7 +138,7 @@ export function buildNestingTree(plan: QueryPlan): NestingTree {
  * tuples: variable-renamed tuples per step alias (for join variable matching)
  */
 export function autoShape(
-  tree: NestingTree,
+  tree: ClientNestingTree,
   rawRows: Record<string, Record<string, any>[]>,
   tuples: Record<string, Record<string, any>[]>
 ): Record<string, any> {
@@ -145,7 +164,7 @@ export function autoShape(
  * then recursively attach children.
  */
 function nestRows(
-  node: NestingNode,
+  node: ClientNestingNode,
   rawRowsForNode: Record<string, any>[],
   tuplesForNode: Record<string, any>[],
   allRawRows: Record<string, Record<string, any>[]>,
@@ -185,4 +204,37 @@ function nestRows(
 
     return obj
   })
+}
+
+/**
+ * Strip QueryStep references from a NestingTree, producing a JSON-serializable
+ * ClientNestingTree suitable for sending to the browser.
+ */
+export function serializeNestingTree(tree: NestingTree): ClientNestingTree {
+  function serializeNode(node: NestingNode): ClientNestingNode {
+    return {
+      alias: node.alias,
+      cardinality: node.cardinality,
+      children: node.children.map(serializeNode),
+      joinVariable: node.joinVariable,
+    }
+  }
+  return { roots: tree.roots.map(serializeNode) }
+}
+
+/**
+ * Build clause metadata from a query plan — needed by the client for
+ * optimistic tuple construction.
+ */
+export function buildClauseMeta(plan: QueryPlan): ClauseMeta[] {
+  return plan.steps.map(step => ({
+    alias: step.alias,
+    table: step.table.toLowerCase(),
+    pkColumn: step.pkColumn,
+    variableBindings: step.variableBindings.map(vb => ({
+      column: vb.column,
+      variableName: vb.variableName,
+    })),
+    selectColumns: step.select.map(s => s.column),
+  }))
 }

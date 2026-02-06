@@ -85,7 +85,8 @@ export class ViewpointWsServer {
     }
   }
 
-  // Called by PgListener.onDiff — pushes updated data to subscribed clients
+  // Called by PgListener.onDiff — pushes updated tuples to subscribed clients.
+  // Sends full tuples + rawRows so the client can re-run autoShape + shape locally.
   broadcastDiff(keyStr: string, cachedView: CachedView, _diff: Record<string, TupleDiff>): void {
     const subscribers = this.subscriptionIndex.get(keyStr)
     if (!subscribers || subscribers.size === 0) return
@@ -94,7 +95,8 @@ export class ViewpointWsServer {
       type: 'patch',
       pattern: cachedView.key.pattern,
       params: cachedView.key.params,
-      shapedData: cachedView.shapedData,
+      tuples: cachedView.tuples,
+      rawRows: cachedView.rawRows,
     })
 
     for (const ws of subscribers) {

@@ -89,11 +89,17 @@ function FrameInner({ src, ctx }: { src: string; ctx: FrameContextValue }) {
 }
 
 /**
- * Client-side Frame: fetches data from /api/*, loads the page module,
- * renders the sub-page, and subscribes to live updates.
+ * Client-side Frame: fetches tuples from /api/*, loads the page module,
+ * creates a local TupleStore, subscribes to WS updates, and renders.
  */
 function ClientFrame({ src, fallback }: FrameProps) {
-  const [state, setState] = useState<{ data: any; pageModule: any } | null>(null)
+  const [state, setState] = useState<{
+    data: any
+    pageModule: any
+    store: any  // TupleStore instance
+    pattern: string
+    params: Record<string, string>
+  } | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -102,11 +108,12 @@ function ClientFrame({ src, fallback }: FrameProps) {
     setState(null)
 
     async function load() {
-      // Dynamic imports to avoid pulling these into the SSR bundle unconditionally
-      const [{ matchRoute: match }, { loadPageModule }, { bindMutations }] = await Promise.all([
+      const [{ matchRoute: match }, { loadPageModule }, { bindMutations }, { autoShape: as_ }, { TupleStore }] = await Promise.all([
         import('../routes'),
         import('./pageModules'),
         import('../mutations'),
+        import('../autoShape'),
+        import('./tupleStore'),
       ])
 
       const routes = window.__VIEWPOINT_ROUTES__ ?? []
@@ -115,16 +122,31 @@ function ClientFrame({ src, fallback }: FrameProps) {
 
       const res = await fetch('/api' + src)
       if (!res.ok || cancelled) return
-      const data = await res.json()
+      const json = await res.json()
 
       const pageModule = await loadPageModule(m.route.pattern)
       if (!pageModule || cancelled) return
 
+      // Create a local TupleStore for this frame
+      const store = new TupleStore({
+        tuples: json.tuples,
+        rawRows: json.rawRows,
+        nestingTree: json.nestingTree,
+        clauseMeta: json.clauseMeta,
+        shapeFn: pageModule.shape,
+      })
+
       if (pageModule.mutations) {
-        bindMutations(pageModule.mutations, m.route.pattern, m.params)
+        bindMutations(pageModule.mutations, m.route.pattern, m.params, store)
       }
 
-      setState({ data, pageModule })
+      setState({
+        data: store.getSnapshot(),
+        pageModule,
+        store,
+        pattern: m.route.pattern,
+        params: m.params,
+      })
       setLoading(false)
     }
 
@@ -132,32 +154,34 @@ function ClientFrame({ src, fallback }: FrameProps) {
     return () => { cancelled = true }
   }, [src])
 
-  // Subscribe to live updates for this frame's route
+  // Subscribe to TupleStore changes and WS updates
   useEffect(() => {
     if (!state) return
 
-    let unsub: (() => void) | undefined
+    const { store, pattern, params } = state
+
+    // Subscribe to store changes for re-rendering
+    const unsubStore = store.subscribe(() => {
+      setState(prev => prev ? { ...prev, data: store.getSnapshot() } : prev)
+    })
+
+    let unsubWs: (() => void) | undefined
 
     async function setupSubscription() {
-      const [{ matchRoute: match }, { wsManager }] = await Promise.all([
-        import('../routes'),
-        import('./wsManager'),
-      ])
-
-      const routes = window.__VIEWPOINT_ROUTES__ ?? []
-      const m = match(src, routes as any)
-      if (!m) return
-
-      unsub = wsManager.subscribe(
-        m.route.pattern,
-        m.params,
-        (shapedData) => setState(prev => prev ? { ...prev, data: shapedData } : prev)
+      const { wsManager } = await import('./wsManager')
+      unsubWs = wsManager.subscribe(
+        pattern,
+        params,
+        (patch: any) => store.applyServerPatch(patch)
       )
     }
 
     setupSubscription()
-    return () => { unsub?.() }
-  }, [src, state?.pageModule])
+    return () => {
+      unsubStore()
+      unsubWs?.()
+    }
+  }, [src, state?.store])
 
   if (loading || !state) {
     return React.createElement('div', { 'data-frame-src': src }, fallback ?? null)

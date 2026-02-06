@@ -129,6 +129,7 @@ export class PgListener {
       cached.key,
       cached.tables,
       newTuples,
+      newRawRows,
       newShaped,
       cached.resolvedBindings
     )

@@ -65,25 +65,34 @@ export function createServer(opts: ServerOptions): ServerResult {
   }
 
   // Execute a route with optional cache integration.
-  // Auto-shape is always applied; shape (if provided) receives auto-shaped data.
+  // Returns tuples, rawRows, and shaped data (for SSR rendering + client hydration).
+  interface ExecuteResult {
+    data: any
+    tuples: Record<string, Record<string, any>[]>
+    rawRows: Record<string, Record<string, any>[]>
+  }
+
   async function executeWithCache(
     route: RouteDef,
     params: Record<string, string>,
     shape?: (data: any) => any
-  ): Promise<any> {
+  ): Promise<ExecuteResult> {
     if (cache) {
       const key = { pattern: route.pattern, params }
       const cached = cache.get(key)
-      if (cached) return cached.shapedData
+      if (cached) return { data: cached.shapedData, tuples: cached.tuples, rawRows: cached.rawRows }
 
       const { tuples, rawRows } = await executeTuples(route, params, prisma)
       const autoShaped = autoShape(route.nestingTree!, rawRows, tuples)
       const data = shape ? shape(autoShaped) : autoShaped
       const resolvedBindings = buildResolvedBindings(route, params)
-      cache.set(key, route.view.parsed.tables, tuples, data, resolvedBindings)
-      return data
+      cache.set(key, route.view.parsed.tables, tuples, rawRows, data, resolvedBindings)
+      return { data, tuples, rawRows }
     }
-    return executeRoute(route, params, prisma, shape)
+    const { tuples, rawRows } = await executeTuples(route, params, prisma)
+    const autoShaped = autoShape(route.nestingTree!, rawRows, tuples)
+    const data = shape ? shape(autoShaped) : autoShaped
+    return { data, tuples, rawRows }
   }
 
   // ── Auto-register mutation POST endpoints ─────────────────────────
@@ -131,8 +140,14 @@ export function createServer(opts: ServerOptions): ServerResult {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
     const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const data = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
-    return c.json(data)
+    const result = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
+    return c.json({
+      data: result.data,
+      tuples: result.tuples,
+      rawRows: result.rawRows,
+      nestingTree: match.route.clientNestingTree,
+      clauseMeta: match.route.clauseMeta,
+    })
   })
 
   // ── Static files (client bundle) ────────────────────────────────
@@ -163,12 +178,18 @@ export function createServer(opts: ServerOptions): ServerResult {
     }
 
     const pageModule = await resolvePageModule(match.route.pattern, pagesDir, match.route.page)
-    const data = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
+    const result = await executeWithCache(match.route, match.params, pageModule.shape ?? undefined)
 
     // If client wants JSON, return it directly
     const accept = c.req.header('Accept') || ''
     if (accept.includes('application/json')) {
-      return c.json(data)
+      return c.json({
+        data: result.data,
+        tuples: result.tuples,
+        rawRows: result.rawRows,
+        nestingTree: match.route.clientNestingTree,
+        clauseMeta: match.route.clauseMeta,
+      })
     }
 
     // SSR: render the page component with streaming
@@ -176,7 +197,11 @@ export function createServer(opts: ServerOptions): ServerResult {
       const { stream: ssrStream, statusCode } = await renderRoute({
         route: match.route,
         params: match.params,
-        data,
+        data: result.data,
+        tuples: result.tuples,
+        rawRows: result.rawRows,
+        nestingTree: match.route.clientNestingTree!,
+        clauseMeta: match.route.clauseMeta!,
         routes,
         prisma,
         schema,
@@ -204,7 +229,7 @@ export function createServer(opts: ServerOptions): ServerResult {
       })
     } catch (err) {
       console.error('SSR error:', err)
-      return c.json(data)
+      return c.json(result.data)
     }
   })
 

@@ -2,7 +2,12 @@
 // Manages a single WS connection with reference-counted subscriptions.
 // Used by useLiveData and ClientFrame to avoid multiple connections.
 
-type Callback = (shapedData: any) => void
+export interface TuplePatch {
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
+}
+
+type Callback = (patch: TuplePatch) => void
 
 interface Sub {
   pattern: string
@@ -77,7 +82,7 @@ class WsManager {
         const list = this.subs.get(key)
         if (list) {
           for (const sub of list) {
-            sub.callback(msg.shapedData)
+            sub.callback({ tuples: msg.tuples, rawRows: msg.rawRows })
           }
         }
       } catch {

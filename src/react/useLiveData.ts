@@ -1,31 +1,53 @@
-// Client hook: subscribes to a route via the shared WebSocket manager
-// and updates state when the server pushes new shaped data.
+// Client hook: manages a TupleStore, subscribes to WS for server patches,
+// and provides live-updating shaped data via useSyncExternalStore.
 
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { wsManager } from './wsManager'
+import { TupleStore } from './tupleStore'
+import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 
 export interface LiveDataOptions {
   pattern: string
   params: Record<string, string>
-  initialData: any
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
+  nestingTree: ClientNestingTree
+  clauseMeta: ClauseMeta[]
+  shapeFn?: (data: any) => any
 }
 
-export function useLiveData<T>(opts: LiveDataOptions): T {
-  const { pattern, params, initialData } = opts
-  const [data, setData] = useState<T>(initialData)
+export interface LiveDataResult {
+  data: any
+  tupleStore: TupleStore
+}
+
+export function useLiveData(opts: LiveDataOptions): LiveDataResult {
+  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta, shapeFn } = opts
   const paramsKey = JSON.stringify(params)
 
-  // Sync initialData when route changes (navigation)
+  // Create or reinitialize the TupleStore
+  const storeRef = useRef<TupleStore | null>(null)
+  if (!storeRef.current) {
+    storeRef.current = new TupleStore({ tuples, rawRows, nestingTree, clauseMeta, shapeFn })
+  }
+
+  // Reinitialize when route changes (navigation)
   useEffect(() => {
-    setData(initialData)
+    storeRef.current!.reinitialize({ tuples, rawRows, nestingTree, clauseMeta, shapeFn })
   }, [pattern, paramsKey])
 
-  // Subscribe via shared WS manager
+  // Subscribe to WS for server patches
   useEffect(() => {
-    return wsManager.subscribe(pattern, params, (shapedData) => {
-      setData(shapedData)
+    return wsManager.subscribe(pattern, params, (patch) => {
+      storeRef.current!.applyServerPatch(patch)
     })
   }, [pattern, paramsKey])
 
-  return data
+  // Subscribe to TupleStore for React re-renders
+  const data = useSyncExternalStore(
+    storeRef.current.subscribe,
+    storeRef.current.getSnapshot
+  )
+
+  return { data, tupleStore: storeRef.current }
 }

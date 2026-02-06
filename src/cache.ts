@@ -26,6 +26,7 @@ export interface CachedView {
   keyStr: string
   tables: Set<string>
   tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
   shapedData: any
   resolvedBindings: ResolvedClauseBindings[]
   timestamp: number
@@ -43,6 +44,7 @@ export class TupleCache {
     key: CacheKey,
     tables: Set<string>,
     tuples: Record<string, Record<string, any>[]>,
+    rawRows: Record<string, Record<string, any>[]>,
     shapedData: any,
     resolvedBindings: ResolvedClauseBindings[]
   ): void {
@@ -57,7 +59,7 @@ export class TupleCache {
     }
 
     const entry: CachedView = {
-      key, keyStr, tables, tuples, shapedData, resolvedBindings,
+      key, keyStr, tables, tuples, rawRows, shapedData, resolvedBindings,
       timestamp: Date.now(),
     }
     this.entries.set(keyStr, entry)

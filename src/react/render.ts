@@ -11,10 +11,16 @@ import { FrameContext, FrameContextValue } from './context'
 import { resolvePageModule } from './pages'
 import { Shell } from './Shell'
 
+import type { ClientNestingTree, ClauseMeta } from '../autoShape'
+
 export interface RenderOptions {
   route: RouteDef
   params: Record<string, string>
-  data: any              // already-executed shaped data
+  data: any              // already-executed shaped data (for SSR Page rendering)
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
+  nestingTree: ClientNestingTree
+  clauseMeta: ClauseMeta[]
   routes: RouteDef[]     // full route table (for Frame resolution)
   prisma: any
   schema: Schema
@@ -33,7 +39,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, routes, prisma, schema, pagesDir, clientScript } = opts
+  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript } = opts
 
   // Resolve the page module (component + shape)
   const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page)
@@ -49,11 +55,15 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     frameStack: new Set(),
   }
 
-  // Route data for client hydration
+  // Route data for client hydration (includes tuples for client-side autoShape + optimistic updates)
   const routeData = {
     pattern: route.pattern,
     params,
     data,
+    tuples,
+    rawRows,
+    nestingTree,
+    clauseMeta,
   }
 
   // Minimal route table for client-side matching (patterns only)

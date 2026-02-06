@@ -1,12 +1,18 @@
 // Shared page module loader for the client.
 // Used by hydrate.ts, Frame.tsx (ClientFrame), and router.ts.
 
+import type { ClientNestingTree, ClauseMeta } from '../autoShape'
+
 declare global {
   interface Window {
     __VIEWPOINT__: {
       pattern: string
       params: Record<string, string>
       data: any
+      tuples: Record<string, Record<string, any>[]>
+      rawRows: Record<string, Record<string, any>[]>
+      nestingTree: ClientNestingTree
+      clauseMeta: ClauseMeta[]
     }
     __VIEWPOINT_ROUTES__: Array<{ pattern: string }>
     // Map of route pattern → async page module loader.

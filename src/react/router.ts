@@ -3,7 +3,8 @@
 
 import { matchRoute } from '../routes'
 import { loadPageModule } from './pageModules'
-import { bindMutations } from '../mutations'
+import { autoShape } from '../autoShape'
+import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 
 export interface NavigateOptions {
   replace?: boolean
@@ -13,6 +14,10 @@ export interface RouterState {
   pattern: string
   params: Record<string, string>
   data: any
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
+  nestingTree: ClientNestingTree
+  clauseMeta: ClauseMeta[]
   pageModule: any
   loading: boolean
 }
@@ -24,6 +29,10 @@ let currentState: RouterState = {
   pattern: '',
   params: {},
   data: {},
+  tuples: {},
+  rawRows: {},
+  nestingTree: { roots: [] },
+  clauseMeta: [],
   pageModule: null,
   loading: false,
 }
@@ -110,7 +119,7 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
       return
     }
 
-    const data = await res.json()
+    const json = await res.json()
 
     if (!pageModule) {
       console.error(`No page module for pattern "${match.route.pattern}"`)
@@ -118,15 +127,18 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
       return
     }
 
-    // Bind mutations for the new route
-    if (pageModule.mutations) {
-      bindMutations(pageModule.mutations, match.route.pattern, match.params)
-    }
+    // Compute shaped data client-side
+    const autoShaped = autoShape(json.nestingTree, json.rawRows, json.tuples)
+    const data = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
 
     currentState = {
       pattern: match.route.pattern,
       params: match.params,
       data,
+      tuples: json.tuples,
+      rawRows: json.rawRows,
+      nestingTree: json.nestingTree,
+      clauseMeta: json.clauseMeta,
       pageModule,
       loading: false,
     }
@@ -162,16 +174,20 @@ async function performNavigation(href: string, isPopState: boolean): Promise<voi
       return
     }
 
-    const data = await res.json()
+    const json = await res.json()
 
-    if (pageModule.mutations) {
-      bindMutations(pageModule.mutations, match.route.pattern, match.params)
-    }
+    // Compute shaped data client-side
+    const autoShaped = autoShape(json.nestingTree, json.rawRows, json.tuples)
+    const data = pageModule.shape ? pageModule.shape(autoShaped) : autoShaped
 
     currentState = {
       pattern: match.route.pattern,
       params: match.params,
       data,
+      tuples: json.tuples,
+      rawRows: json.rawRows,
+      nestingTree: json.nestingTree,
+      clauseMeta: json.clauseMeta,
       pageModule,
       loading: false,
     }

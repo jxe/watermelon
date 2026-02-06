@@ -109,26 +109,51 @@ export function mutate<TPrismaArgs, TInput>(
 
 // ── Binding (client-side) ───────────────────────────────────────
 
+// Minimal interface for optimistic update support — avoids circular import with tupleStore.
+interface OptimisticStore {
+  pushOptimistic(descriptor: MutationDescriptor, args: any, params: Record<string, string>): string
+  rollbackOptimistic(tempId: string): void
+}
+
 // Bind all mutations in a record so they POST to the server.
 // Called by the framework during hydration with the route's pattern + params.
+// If a tupleStore is provided, mutations push optimistic updates before the POST.
 export function bindMutations(
   mutations: Record<string, CallableMutation>,
   pattern: string,
-  params: Record<string, string>
+  params: Record<string, string>,
+  tupleStore?: OptimisticStore
 ): void {
   const resolved = pattern.replace(/:(\w+)/g, (_, name) => params[name] ?? `:${name}`)
   for (const [name, mutation] of Object.entries(mutations)) {
     ;(mutation as any)._bound = true
     ;(mutation as any)._handler = async (input: any) => {
-      const res = await fetch(`/api${resolved}/${name}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      })
-      if (!res.ok) {
-        throw new Error(`Mutation ${name} failed: ${res.status}`)
+      // Compute Prisma args (needed for both optimistic update and the POST)
+      const args = mutation.argsFn(params, input)
+
+      // Optimistic: immediately update the local tuple store
+      let tempId: string | undefined
+      if (tupleStore) {
+        tempId = tupleStore.pushOptimistic(mutation, args, params)
       }
-      return res.json()
+
+      try {
+        const res = await fetch(`/api${resolved}/${name}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        })
+        if (!res.ok) {
+          throw new Error(`Mutation ${name} failed: ${res.status}`)
+        }
+        return res.json()
+      } catch (err) {
+        // Rollback the optimistic update on error
+        if (tempId && tupleStore) {
+          tupleStore.rollbackOptimistic(tempId)
+        }
+        throw err
+      }
     }
   }
 }

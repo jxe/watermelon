@@ -5,7 +5,7 @@ import { buildQueryPlan, executePlan } from './queryPlanner'
 import type { PlanResults } from './queryPlanner'
 import type { Schema } from './schema'
 import type { RouteDef, RouteEntry } from './routes'
-import { buildNestingTree, autoShape } from './autoShape'
+import { buildNestingTree, autoShape, serializeNestingTree, buildClauseMeta } from './autoShape'
 
 // Re-export core route types + matchRoute (defined in routes.ts, no server-only deps)
 export { matchRoute } from './routes'
@@ -36,6 +36,8 @@ export function compileRoutes(routes: RouteDef[], schema: Schema): void {
   for (const route of routes) {
     route.queryPlan = buildQueryPlan(route.view.parsed, schema)
     route.nestingTree = buildNestingTree(route.queryPlan)
+    route.clientNestingTree = serializeNestingTree(route.nestingTree)
+    route.clauseMeta = buildClauseMeta(route.queryPlan)
   }
 }
 
@@ -68,8 +70,8 @@ export async function executeRoute(
   return shape ? shape(shaped) : shaped
 }
 
-export { buildNestingTree, autoShape } from './autoShape'
-export type { NestingTree, NestingNode } from './autoShape'
+export { buildNestingTree, autoShape, serializeNestingTree, buildClauseMeta } from './autoShape'
+export type { NestingTree, NestingNode, ClientNestingTree, ClientNestingNode, ClauseMeta } from './autoShape'
 export type { PlanResults } from './queryPlanner'
 export { parseSchema, getPrimaryKey } from './schema'
 export type { Schema } from './schema'

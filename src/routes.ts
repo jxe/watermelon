@@ -3,7 +3,7 @@
 
 import type { ParsedView } from './viewParser'
 import type { QueryPlan } from './queryPlanner'
-import type { NestingTree } from './autoShape'
+import type { NestingTree, ClientNestingTree, ClauseMeta } from './autoShape'
 
 export interface ViewDef {
   raw: string
@@ -16,6 +16,8 @@ export interface RouteDef {
   page?: string       // custom page filename (without extension)
   queryPlan?: QueryPlan
   nestingTree?: NestingTree
+  clientNestingTree?: ClientNestingTree  // JSON-serializable, for hydration
+  clauseMeta?: ClauseMeta[]             // clause metadata for client-side optimistic mutations
 }
 
 export interface RouteEntry {

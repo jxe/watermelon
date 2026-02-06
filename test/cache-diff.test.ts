@@ -109,7 +109,7 @@ function testCacheSetGet() {
   const shaped = { channelName: 'general', messages: [] }
   const bindings: ResolvedClauseBindings[] = []
 
-  cache.set(key, tables, tuples, shaped, bindings)
+  cache.set(key, tables, tuples, {}, shaped, bindings)
 
   const cached = cache.get(key)
   assert(cached !== undefined, 'should find cached view')
@@ -124,9 +124,9 @@ function testCacheGetByTable() {
   const key2 = { pattern: '/channel/:channelId', params: { channelId: 'ch-2' } }
   const key3 = { pattern: '/workspace/:workspaceId', params: { workspaceId: 'ws-1' } }
 
-  cache.set(key1, new Set(['channel', 'message']), {}, {}, [])
-  cache.set(key2, new Set(['channel', 'message']), {}, {}, [])
-  cache.set(key3, new Set(['workspace', 'channel']), {}, {}, [])
+  cache.set(key1, new Set(['channel', 'message']), {}, {}, {}, [])
+  cache.set(key2, new Set(['channel', 'message']), {}, {}, {}, [])
+  cache.set(key3, new Set(['workspace', 'channel']), {}, {}, {}, [])
 
   const messageViews = cache.getByTable('message')
   assert(messageViews.length === 2, 'should find 2 views referencing message')
@@ -146,7 +146,7 @@ function testCacheDelete() {
   const cache = new TupleCache()
   const key = { pattern: '/channel/:channelId', params: { channelId: 'ch-1' } }
 
-  cache.set(key, new Set(['channel']), {}, {}, [])
+  cache.set(key, new Set(['channel']), {}, {}, {}, [])
   assert(cache.size === 1, 'should have 1 entry')
 
   cache.delete(key)
@@ -160,8 +160,8 @@ function testCacheOverwrite() {
   const cache = new TupleCache()
   const key = { pattern: '/channel/:channelId', params: { channelId: 'ch-1' } }
 
-  cache.set(key, new Set(['channel', 'message']), {}, { v: 1 }, [])
-  cache.set(key, new Set(['channel']), {}, { v: 2 }, [])
+  cache.set(key, new Set(['channel', 'message']), {}, {}, { v: 1 }, [])
+  cache.set(key, new Set(['channel']), {}, {}, { v: 2 }, [])
 
   assert(cache.size === 1, 'should still have 1 entry')
   assert(cache.get(key)!.shapedData.v === 2, 'should have updated data')

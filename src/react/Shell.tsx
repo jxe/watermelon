@@ -1,11 +1,16 @@
 // HTML document shell that wraps page content during SSR.
 
 import React from 'react'
+import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 
 export interface RouteData {
   pattern: string
   params: Record<string, string>
-  data: any
+  data: any              // shaped data for SSR rendering
+  tuples: Record<string, Record<string, any>[]>
+  rawRows: Record<string, Record<string, any>[]>
+  nestingTree: ClientNestingTree
+  clauseMeta: ClauseMeta[]
 }
 
 export interface ShellProps {
