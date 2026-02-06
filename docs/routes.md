@@ -1,0 +1,261 @@
+# Routes and Views
+
+## Route Definitions
+
+Routes are defined using the `routes()` function, which takes a map of URL patterns to route entries:
+
+```typescript
+import { routes } from 'viewpoint'
+
+export default routes({
+  '/workspace/:workspaceId': {
+    view: `
+      workspace(id: $workspaceId, name: ?workspaceName)
+      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName, topic: ?channelTopic)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
+      member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+    `,
+  },
+
+  '/channel/:channelId': {
+    view: `
+      channel(id: $channelId, name: ?channelName, topic: ?channelTopic)
+      message(channelId: $channelId, id: ?messageId, body: ?messageBody, authorId: ?messageAuthorId, createdAt: ?messageCreatedAt)
+      author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+    `,
+    page: 'channel.$channelId',   // optional: custom page filename
+  },
+})
+```
+
+### Route Entry Fields
+
+- **`view`** (required) --- a datalog view string declaring what data to fetch
+- **`page`** (optional) --- custom page component filename (without extension). If omitted, the filename is derived from the route pattern.
+
+## URL Patterns
+
+Route patterns use `:param` segments for dynamic values:
+
+```
+/workspace/:workspaceId          -> params: { workspaceId: "ws-1" }
+/channel/:channelId              -> params: { channelId: "ch-1" }
+/channel/:channelId/message/:messageId -> params: { channelId: "ch-1", messageId: "m-1" }
+```
+
+Parameters extracted from the URL are always strings. The query planner automatically coerces them to the column's Prisma type when building queries (e.g., `"42"` becomes `42` for an `Int` column).
+
+## Accessing Routes
+
+Every route serves two response types from the same URL:
+
+### SSR HTML (default)
+
+```
+GET /workspace/ws-1
+```
+
+Returns a streamed HTML page rendered server-side.
+
+### JSON API
+
+```
+GET /api/workspace/ws-1
+```
+
+Returns the shaped JSON data directly. The `/api` prefix is stripped before matching.
+
+You can also request JSON from the primary URL by sending `Accept: application/json`:
+
+```
+GET /workspace/ws-1
+Accept: application/json
+```
+
+## View Syntax
+
+A view is a multiline string where each line is a **clause**. Each clause names a database table and specifies which columns to select or filter by.
+
+### Clause Syntax
+
+Each clause follows this format:
+
+```
+table(column: value, column: value, ...)
+```
+
+Or with an alias:
+
+```
+alias: table(column: value, column: value, ...)
+```
+
+Table names are case-insensitive --- `user` in a view matches `User` in your Prisma schema.
+
+### Value Types
+
+There are three kinds of values you can bind to a column:
+
+#### Variables: `?variableName`
+
+Bind a column's value to a named variable. The variable appears in the output tuples.
+
+```
+user(id: ?userId, name: ?userName, avatar: ?userAvatar)
+```
+
+This selects the `id`, `name`, and `avatar` columns, and exposes them as `userId`, `userName`, and `userAvatar` in the resulting tuples.
+
+#### Parameters: `$paramName`
+
+Filter by a route parameter. The parameter name must match a `:param` segment in the route pattern.
+
+```
+// Route: /channel/:channelId
+channel(id: $channelId, name: ?channelName)
+```
+
+This generates a `WHERE id = :channelId` filter. Parameters are automatically coerced to the column's Prisma type (e.g., a string URL param becomes an `Int` if the column is `Int`).
+
+#### Constants: literals
+
+Filter by a literal value. Supported types:
+
+```
+table(active: true)                // boolean
+table(active: false)               // boolean
+table(role: "admin")               // string
+table(priority: 1)                 // number
+```
+
+### Joins via Shared Variables
+
+When the same `?variable` name appears in multiple clauses, the framework creates a join. The first clause that mentions a variable is the **producer** and later clauses are **consumers**.
+
+```
+membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
+member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+```
+
+Here `?memberId` appears in both `membership` and `member`. The framework:
+
+1. Executes `membership` first (it produces `?memberId` values)
+2. Collects all distinct `memberId` values from the results
+3. Executes the `user` query with `WHERE id IN (...)` using those values
+
+This topological ordering is automatic --- you never need to think about execution order.
+
+### Aliases
+
+Use an alias when you reference the same table more than once, or when you want a more descriptive key in the tuple output:
+
+```
+author: user(id: ?messageAuthorId, name: ?authorName, avatar: ?authorAvatar)
+```
+
+Without the `author:` alias, this clause would use `user` as its key in the tuples object. The alias changes the key to `author`, avoiding a conflict if you also have a `user(...)` clause.
+
+## Tuple Output
+
+When a view executes, each clause produces an array of tuples. The result is an object keyed by clause alias:
+
+```typescript
+// For the channel view above, you get:
+{
+  channel: [
+    { channelName: "general", channelTopic: "General discussion" }
+  ],
+  message: [
+    { messageId: "m1", messageBody: "Hello", messageAuthorId: "u1", messageCreatedAt: "2024-..." },
+    { messageId: "m2", messageBody: "Hi there", messageAuthorId: "u2", messageCreatedAt: "2024-..." },
+  ],
+  author: [
+    { messageAuthorId: "u1", authorName: "Alice", authorAvatar: null },
+    { messageAuthorId: "u2", authorName: "Bob", authorAvatar: null },
+  ],
+}
+```
+
+Column names are replaced by variable names in the output. Only columns bound to `?variables` appear in the tuples --- `$param` and constant filters are applied but not included in the output.
+
+## Server Setup
+
+The server is created with `createServer()`:
+
+```typescript
+import { parseSchema } from 'viewpoint'
+import { createServer } from 'viewpoint/server'
+import routes from './routes'
+
+const schema = parseSchema(fs.readFileSync('schema.prisma', 'utf-8'))
+
+const app = createServer({
+  routes,       // RouteDef[] from routes()
+  schema,       // parsed Prisma schema
+  prisma,       // Prisma client instance
+  pagesDir: path.join(__dirname, 'pages'),
+})
+
+serve({ fetch: app.fetch, port: 3000 })
+```
+
+`createServer` calls `compileRoutes()` at startup, which builds query plans for every route. This means schema or view errors surface immediately at startup rather than at request time.
+
+## Full Example
+
+Given this schema:
+
+```prisma
+model Workspace {
+  id       String       @id
+  name     String
+  channels Channel[]
+  members  Membership[]
+}
+
+model Channel {
+  id          String    @id
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  name        String
+  topic       String?
+}
+
+model Membership {
+  id          String    @id
+  workspaceId String
+  userId      String
+  role        String    @default("member")
+}
+
+model User {
+  id     String  @id
+  name   String
+  avatar String?
+}
+```
+
+A workspace route with its view:
+
+```typescript
+// routes.ts
+export default routes({
+  '/workspace/:workspaceId': {
+    view: `
+      workspace(id: $workspaceId, name: ?workspaceName)
+      channel(workspaceId: $workspaceId, id: ?channelId, name: ?channelName, topic: ?channelTopic)
+      membership(workspaceId: $workspaceId, userId: ?memberId, role: ?memberRole)
+      member: user(id: ?memberId, name: ?memberName, avatar: ?memberAvatar)
+    `,
+  },
+})
+```
+
+The query planner executes in this order:
+
+1. `workspace` --- filtered by `$workspaceId`
+2. `channel` --- filtered by `$workspaceId`
+3. `membership` --- filtered by `$workspaceId`, produces `?memberId`
+4. `member` (user) --- joined on `?memberId` from step 3
+
+See [Pages and Shape Functions](./pages.md) for how to transform these tuples into component props.
