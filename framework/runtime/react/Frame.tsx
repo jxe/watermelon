@@ -7,13 +7,32 @@
 // Usage in a page component:
 //   <Frame src="/user/123/posts" fallback={<p>Loading...</p>} />
 
-import React, { use, useContext, useState, useEffect, Suspense } from 'react'
+import React, { use, useContext, useState, useEffect, Suspense, useSyncExternalStore } from 'react'
 import { matchRoute } from '../routes'
 import { FrameContext, type FrameContextValue, MAX_FRAME_DEPTH } from './context'
+import { getRouterState, subscribeRouter } from './router'
 
 export interface FrameProps {
-  src: string
+  src?: string              // explicit src (existing behavior)
+  name?: string             // named frame — reads src from URL query string
+  defaultSrc?: string       // fallback when no query param matches the name
   fallback?: React.ReactNode
+}
+
+/**
+ * Resolve the effective src for a Frame.
+ * Priority: explicit src > query param matching name > defaultSrc > null
+ */
+function resolveFrameSrc(
+  props: FrameProps,
+  searchParams?: URLSearchParams,
+): string | null {
+  if (props.src) return props.src
+  if (props.name) {
+    const fromQuery = searchParams?.get(props.name)
+    if (fromQuery) return fromQuery
+  }
+  return props.defaultSrc ?? null
 }
 
 // Cache for frame resolution promises — prevents duplicate fetches within a single render
@@ -92,7 +111,15 @@ function FrameInner({ src, ctx }: { src: string; ctx: FrameContextValue }) {
  * Client-side Frame: fetches tuples from /api/*, loads the page module,
  * creates a local TupleStore, subscribes to WS updates, and renders.
  */
-function ClientFrame({ src, fallback }: FrameProps) {
+function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
+  // Subscribe to router state so we re-render when query params change
+  const routerState = useSyncExternalStore(subscribeRouter, getRouterState, getRouterState)
+  const searchParams = new URLSearchParams(routerState.search)
+  const resolvedSrc = src ?? (name ? searchParams.get(name) : null) ?? defaultSrc ?? null
+
+  if (!resolvedSrc) return null
+  // Use resolvedSrc as the effective src for everything below
+  src = resolvedSrc
   const [state, setState] = useState<{
     data: any
     pageModule: any
@@ -205,13 +232,18 @@ function ClientFrame({ src, fallback }: FrameProps) {
  * - Circular reference detection (src already in the render stack)
  * - Maximum nesting depth (prevents infinite recursion)
  */
-export function Frame({ src, fallback }: FrameProps) {
+export function Frame(props: FrameProps) {
+  const { fallback } = props
   const ctx = useContext(FrameContext)
 
   if (!ctx) {
     // Client-side: fetch data and render
-    return React.createElement(ClientFrame, { src, fallback })
+    return React.createElement(ClientFrame, props)
   }
+
+  // SSR: resolve src from props + query params in context
+  const src = resolveFrameSrc(props, ctx.searchParams)
+  if (!src) return null
 
   // Circular reference detection
   if (ctx.frameStack.has(src)) {

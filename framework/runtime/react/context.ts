@@ -12,6 +12,7 @@ export interface FrameContextValue {
   pagesDir: string
   depth: number
   frameStack: Set<string>  // URLs currently being rendered (circular reference detection)
+  searchParams?: URLSearchParams  // query string from the request (for named frame targeting)
 }
 
 export const FrameContext = createContext<FrameContextValue | null>(null)

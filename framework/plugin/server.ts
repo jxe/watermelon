@@ -185,6 +185,11 @@ export function createServer(opts: ServerOptions): ServerResult {
       return c.json({ error: 'Not found' }, 404)
     }
 
+    // frameOnly routes can only render inside a Frame, not as standalone pages
+    if (match.route.frameOnly) {
+      return c.text('Not found', 404)
+    }
+
     if (!pagesDir) {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
@@ -221,6 +226,7 @@ export function createServer(opts: ServerOptions): ServerResult {
         clientStylesheet,
         loadModule,
         devMode,
+        searchParams: new URLSearchParams(c.req.query()),
       })
 
       c.status(statusCode as any)

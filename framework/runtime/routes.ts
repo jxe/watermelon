@@ -14,6 +14,7 @@ export interface RouteDef {
   pattern: string
   data: DataDef
   page?: string       // custom page filename (without extension)
+  frameOnly?: boolean  // route can only render inside a Frame, not as a standalone page
   queryPlan?: QueryPlan
   nestingTree?: NestingTree
   clientNestingTree?: ClientNestingTree  // JSON-serializable, for hydration
@@ -23,6 +24,7 @@ export interface RouteDef {
 export interface RouteEntry {
   data: string
   page?: string       // custom page filename (without extension)
+  frameOnly?: boolean  // route can only render inside a Frame, not as a standalone page
 }
 
 // Match a URL path against a route pattern, extract params
@@ -44,7 +46,9 @@ function matchPattern(
   path: string
 ): Record<string, string> | null {
   const patternParts = pattern.split('/').filter(Boolean)
-  const pathParts = path.split('/').filter(Boolean)
+  // Strip query string before matching
+  const pathWithoutQuery = path.split('?')[0]
+  const pathParts = pathWithoutQuery.split('/').filter(Boolean)
 
   if (patternParts.length !== pathParts.length) return null
 

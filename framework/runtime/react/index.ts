@@ -8,7 +8,7 @@ export type { FrameContextValue } from './context'
 export { Link } from './Link'
 export { useRouter } from './useRouter'
 export type { RouterState } from './useRouter'
-export { navigate } from './router'
+export { navigate, navigateFrames } from './router'
 
 export { TupleStore } from './tupleStore'
 export type { OptimisticOp } from './tupleStore'

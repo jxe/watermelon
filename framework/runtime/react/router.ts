@@ -1,5 +1,6 @@
 // Client-side router: intercepts link clicks, manages History API,
 // fetches data from /api/*, and swaps page components without full reloads.
+// Also handles query-only navigation for named frame targeting.
 
 import { matchRoute } from '../routes'
 import { loadPageModule } from './pageModules'
@@ -20,6 +21,7 @@ export interface RouterState {
   clauseMeta: ClauseMeta[]
   pageModule: any
   loading: boolean
+  search: string    // current query string (e.g. "?main=/channel/ch-1")
 }
 
 type Listener = () => void
@@ -35,6 +37,7 @@ let currentState: RouterState = {
   clauseMeta: [],
   pageModule: null,
   loading: false,
+  search: '',
 }
 let listeners = new Set<Listener>()
 let initialized = false
@@ -54,7 +57,20 @@ export function initRouter(
 
   // Handle browser back/forward
   window.addEventListener('popstate', () => {
-    performNavigation(window.location.pathname, true)
+    const newSearch = window.location.search
+    const newPathname = window.location.pathname
+
+    // If only query params changed, just update search — no data refetch
+    const currentPathname = window.location.pathname
+    if (currentPathname === newPathname || matchRoute(newPathname, routeTable as any)?.route.pattern === currentState.pattern) {
+      if (newSearch !== currentState.search) {
+        currentState = { ...currentState, search: newSearch }
+        notify()
+        return
+      }
+    }
+
+    performNavigation(newPathname + newSearch, true)
   })
 
   // Global click interceptor for <a> tags
@@ -68,6 +84,13 @@ export function initRouter(
 
     // Skip modifier clicks (new tab, etc.)
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+
+    // Query-only href: update frame targets without data refetch
+    if (href.startsWith('?')) {
+      e.preventDefault()
+      navigateFrames(href)
+      return
+    }
 
     // Skip external links
     try {
@@ -86,6 +109,9 @@ export function initRouter(
   })
 }
 
+/**
+ * Navigate to a new route (full data fetch).
+ */
 export async function navigate(href: string, opts?: NavigateOptions): Promise<void> {
   const match = matchRoute(href, routeTable as any)
   if (!match) {
@@ -93,6 +119,11 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
     window.location.href = href
     return
   }
+
+  // Extract search string from href
+  const qIdx = href.indexOf('?')
+  const search = qIdx >= 0 ? href.slice(qIdx) : ''
+  const pathname = qIdx >= 0 ? href.slice(0, qIdx) : href
 
   // Update URL
   if (opts?.replace) {
@@ -102,13 +133,13 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
   }
 
   // Set loading state
-  currentState = { ...currentState, loading: true }
+  currentState = { ...currentState, loading: true, search }
   notify()
 
   try {
     // Fetch data and load page module in parallel
     const [res, pageModule] = await Promise.all([
-      fetch('/api' + href),
+      fetch('/api' + pathname),
       loadPageModule(match.route.pattern),
     ])
 
@@ -140,6 +171,7 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
       clauseMeta: json.clauseMeta,
       pageModule,
       loading: false,
+      search,
     }
     notify()
 
@@ -151,6 +183,36 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
   }
 }
 
+/**
+ * Navigate frames only — updates query params without refetching page data.
+ * Merges new query params with existing ones.
+ * An empty value removes the param.
+ */
+export function navigateFrames(queryString: string, opts?: NavigateOptions): void {
+  const current = new URLSearchParams(currentState.search)
+  const incoming = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
+
+  for (const [key, value] of incoming) {
+    if (value) {
+      current.set(key, value)
+    } else {
+      current.delete(key)
+    }
+  }
+
+  const newSearch = current.toString() ? '?' + current.toString() : ''
+  const newUrl = window.location.pathname + newSearch
+
+  if (opts?.replace) {
+    history.replaceState({ path: newUrl }, '', newUrl)
+  } else {
+    history.pushState({ path: newUrl }, '', newUrl)
+  }
+
+  currentState = { ...currentState, search: newSearch }
+  notify()
+}
+
 // Internal: used by popstate handler
 async function performNavigation(href: string, isPopState: boolean): Promise<void> {
   const match = matchRoute(href, routeTable as any)
@@ -159,12 +221,16 @@ async function performNavigation(href: string, isPopState: boolean): Promise<voi
     return
   }
 
-  currentState = { ...currentState, loading: true }
+  const qIdx = href.indexOf('?')
+  const search = qIdx >= 0 ? href.slice(qIdx) : ''
+  const pathname = qIdx >= 0 ? href.slice(0, qIdx) : href
+
+  currentState = { ...currentState, loading: true, search }
   notify()
 
   try {
     const [res, pageModule] = await Promise.all([
-      fetch('/api' + href),
+      fetch('/api' + pathname),
       loadPageModule(match.route.pattern),
     ])
 
@@ -188,6 +254,7 @@ async function performNavigation(href: string, isPopState: boolean): Promise<voi
       clauseMeta: json.clauseMeta,
       pageModule,
       loading: false,
+      search,
     }
     notify()
     // Don't scroll to top on popstate — browser restores scroll position

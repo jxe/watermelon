@@ -12,6 +12,7 @@ export default routes({
   },
 
   '/channel/:channelId': {
+    frameOnly: true,
     page: 'channel.$channelId',
     data: `
       channel(id: $channelId, name, topic)
@@ -21,6 +22,7 @@ export default routes({
   },
 
   '/user/:userId': {
+    frameOnly: true,
     page: 'user.$userId',
     data: `
       user(id: $userId, name, avatar, status)
@@ -31,6 +33,7 @@ export default routes({
   },
 
   '/channel/:channelId/message/:messageId': {
+    frameOnly: true,
     page: 'channel.$channelId.message.$messageId',
     data: `
       channel(id: $channelId, name)

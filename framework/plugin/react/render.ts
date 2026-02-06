@@ -29,6 +29,7 @@ export interface RenderOptions {
   clientStylesheet?: string   // path to Vite-built CSS file
   loadModule?: ModuleLoader   // Vite's ssrLoadModule (for dev mode)
   devMode?: boolean           // inject Vite dev scripts (HMR, React Refresh)
+  searchParams?: URLSearchParams  // query string from the request (for named frame targeting)
 }
 
 /**
@@ -42,7 +43,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet, loadModule, devMode } = opts
+  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet, loadModule, devMode, searchParams } = opts
 
   // Resolve the page module (component + shape)
   const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page, loadModule)
@@ -56,6 +57,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     pagesDir,
     depth: 0,
     frameStack: new Set(),
+    searchParams,
   }
 
   // Route data for client hydration (includes tuples for client-side autoShape + optimistic updates)

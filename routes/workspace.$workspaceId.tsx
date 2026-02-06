@@ -1,11 +1,7 @@
-import { useState } from 'react'
 import { Frame } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
-  const [activeChannelId, setActiveChannelId] = useState(channel[0]?.id)
-  const [profileUserId, setProfileUserId] = useState<string | null>(null)
-
   return (
     <div className="flex h-screen font-sans">
       {/* Sidebar */}
@@ -16,14 +12,9 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
         <ul className="list-none p-0">
           {channel.map(ch => (
             <li key={ch.id} className="py-1">
-              <button
-                onClick={() => setActiveChannelId(ch.id)}
-                className={`bg-transparent border-none cursor-pointer text-left w-full px-0 ${
-                  ch.id === activeChannelId ? 'text-white font-bold' : 'text-[#cdb4db]'
-                }`}
-              >
+              <a href={`?main=/channel/${ch.id}`} className="text-[#cdb4db] no-underline">
                 # {ch.name}
-              </button>
+              </a>
             </li>
           ))}
         </ul>
@@ -35,49 +26,26 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
           {membership.map(m => (
             <li key={m.userId} className="py-1 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#2bac76] inline-block" />
-              <button
-                onClick={() => setProfileUserId(m.userId)}
-                className="bg-transparent border-none cursor-pointer text-[#cdb4db] p-0 text-left"
-              >
+              <a href={`?profile=/user/${m.userId}`} className="text-[#cdb4db] no-underline">
                 {m.member?.name ?? 'Unknown'}
-              </button>
+              </a>
               {m.role === 'admin' && <span className="text-[0.7em] opacity-60">admin</span>}
             </li>
           ))}
         </ul>
       </nav>
 
-      {/* Main content: embed the selected channel as a Frame */}
+      {/* Main content: named frame reads from ?main= in URL */}
       <main className="flex-1 flex flex-col">
-        {activeChannelId ? (
-          <Frame src={`/channel/${activeChannelId}`} fallback={<p className="p-4">Loading chat...</p>} />
-        ) : (
-          <p className="p-4">No channels yet.</p>
-        )}
+        <Frame
+          name="main"
+          defaultSrc={channel[0] ? `/channel/${channel[0].id}` : undefined}
+          fallback={<p className="p-4">Loading chat...</p>}
+        />
       </main>
 
-      {/* User profile modal */}
-      {profileUserId && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={(e) => { if (e.target === e.currentTarget) setProfileUserId(null) }}
-        >
-          <div className="bg-white rounded-lg shadow-xl w-[480px] max-h-[80vh] overflow-y-auto relative">
-            <button
-              onClick={() => setProfileUserId(null)}
-              className="absolute top-3 right-3 bg-transparent border-none text-gray-400 hover:text-gray-700 cursor-pointer text-xl leading-none"
-            >
-              &times;
-            </button>
-            <div className="p-6">
-              <Frame
-                src={`/user/${profileUserId}`}
-                fallback={<p className="text-gray-400">Loading profile...</p>}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* User profile: frame renders its own modal when targeted via ?profile= */}
+      <Frame name="profile" />
     </div>
   )
 }

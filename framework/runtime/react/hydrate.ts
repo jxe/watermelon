@@ -61,6 +61,7 @@ async function hydrate() {
     clauseMeta,
     pageModule,
     loading: false,
+    search: window.location.search,
   })
 
   const root = document.getElementById('root')!
