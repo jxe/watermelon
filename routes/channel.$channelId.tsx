@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Frame } from 'eggplant/react'
 import { mutate, type RouteProps } from '../generated/eggplant.types'
 
@@ -13,6 +13,11 @@ export const mutations = {
 export default function Channel({ channel, message }: RouteProps['/channel/:channelId']) {
   const [text, setText] = useState('')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+
+  useEffect(() => {
+    setCurrentUserId(localStorage.getItem('currentUserId'))
+  }, [])
   const messages = [...message].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
 
   return (
@@ -63,24 +68,30 @@ export default function Channel({ channel, message }: RouteProps['/channel/:chan
       </div>
 
       {/* Compose area */}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault()
-          const body = text.trim()
-          if (!body) return
-          setText('')
-          await mutations.sendMessage({ body, authorId: 'u1' })
-        }}
-        className="px-5 py-3 border-t border-gray-300"
-      >
-        <input
-          type="text"
-          value={text}
-          onChange={e => setText(e.target.value)}
-          placeholder={`Message #${channel?.name}`}
-          className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
-        />
-      </form>
+      {currentUserId ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const body = text.trim()
+            if (!body) return
+            setText('')
+            await mutations.sendMessage({ body, authorId: currentUserId })
+          }}
+          className="px-5 py-3 border-t border-gray-300"
+        >
+          <input
+            type="text"
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder={`Message #${channel?.name}`}
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+          />
+        </form>
+      ) : (
+        <div className="px-5 py-3 border-t border-gray-300">
+          <a href="/register" className="text-[#1264a3] text-sm">Register to send messages</a>
+        </div>
+      )}
     </div>
   )
 }

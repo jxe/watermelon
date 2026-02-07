@@ -1,6 +1,20 @@
 import { routes } from 'eggplant'
 
 export default routes({
+  '/': {
+    page: 'index',
+    data: `
+      workspace(id, name)
+    `,
+  },
+
+  '/register': {
+    page: 'register',
+    data: `
+      workspace(id, name)
+    `,
+  },
+
   '/workspace/:workspaceId': {
     page: 'workspace.$workspaceId',
     data: `
