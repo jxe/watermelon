@@ -4,7 +4,7 @@ Page components are the UI layer of Eggplant. Each page module exports a **defau
 
 ## Auto-Shape
 
-The framework automatically nests flat tuples into hierarchical JSON based on the join structure in your datalog view. Data arrives already nested with proper column names.
+The framework automatically nests flat rows into hierarchical JSON based on the join structure in your datalog view. Data arrives already nested with proper column names.
 
 Given this view:
 
@@ -96,8 +96,6 @@ import type { RouteProps } from '../generated/eggplant.types'
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
 
-The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
-
 Run `npm run generate` to produce the type definitions from your routes and schema (see [Schema Integration](./schema.md) for details on codegen).
 
 ## Embedding Other Routes with Frame
@@ -137,7 +135,7 @@ Named Frames read their src from the URL query string (e.g., `?main=/channel/ch-
 Pages can export mutations for data modification. Mutations are directly callable functions:
 
 ```typescript
-import { mutate, type RouteViews } from '../generated/eggplant.types'
+import { mutate } from '../generated/eggplant.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -174,7 +172,7 @@ See [Mutations](./mutations.md) for full documentation on the `mutate()` functio
 
 ## Full Example
 
-Given a workspace route that produces tuples for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file:
+Given a workspace route that fetches data for `workspace`, `channel`, `membership`, and `member` (see [Routes and Views](./routes.md) for the view definition), here's the complete page file:
 
 ```typescript
 // routes/workspace.$workspaceId.tsx

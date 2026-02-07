@@ -1,18 +1,16 @@
 # Streaming SSR
 
-Eggplant uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via WebSocket.
+Eggplant uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via SSE.
 
 ## Rendering Pipeline
 
 When a request hits a page route:
 
 1. **Match** --- the URL is matched against the route table, extracting parameters
-2. **Cache check** --- if the route is cached, use cached shaped data; otherwise continue
-3. **Execute** --- the route's query plan runs against Prisma, producing tuples
-4. **Auto-shape** --- flat tuples are nested into hierarchical JSON via the join graph
-5. **Cache store** --- tuples and shaped data are stored in the TupleCache
-6. **Resolve** --- the page component module is dynamically imported from `pagesDir`
-7. **Render** --- React's `renderToPipeableStream` renders the component tree to a Node.js stream
+2. **Execute** --- the route's query plan runs against Prisma, producing rawRows
+3. **Auto-shape** --- flat rows are nested into hierarchical JSON via the join graph
+4. **Resolve** --- the page component module is dynamically imported from `pagesDir`
+5. **Render** --- React's `renderToPipeableStream` renders the component tree to a Node.js stream
 
 ```typescript
 const { stream, statusCode } = await renderRoute({
@@ -106,22 +104,22 @@ This collects all streamed chunks and concatenates them into a single string.
 
 After the server-rendered HTML loads, the client:
 
-1. **Read context** --- `window.__EGGPLANT__` provides pattern, params, tuples, rawRows, nestingTree, and clauseMeta
+1. **Read context** --- `window.__EGGPLANT__` provides pattern, params, rawRows, nestingTree, and clauseMeta
 2. **Load page module** --- dynamically imports the page component based on pattern
-3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows, tuples)` client-side to confirm it matches server output
+3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows)` client-side to confirm it matches server output
 4. **Hydrate** --- calls `hydrateRoot()` with an `App` component that creates a `TupleStore`
 5. **Bind mutations** --- patches the page's `mutations` export with the TupleStore for optimistic updates
-6. **Subscribe** --- opens a WebSocket and subscribes to the current route
+6. **Connect SSE** --- opens an EventSource connection to `/live?url=<current URL>` for invalidation events
 
 ```typescript
 // framework/runtime/react/hydrate.ts (simplified)
 async function hydrate() {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = window.__EGGPLANT__
+  const { pattern, params, rawRows, nestingTree, clauseMeta } = window.__EGGPLANT__
 
   const pageModule = await loadPageModule(pattern)
-  const data = autoShape(nestingTree, rawRows, tuples)
+  const data = autoShape(nestingTree, rawRows)
 
-  initRouter(routes, { pattern, params, data, tuples, rawRows, nestingTree, clauseMeta, pageModule })
+  initRouter(routes, { pattern, params, data, rawRows, nestingTree, clauseMeta, pageModule })
   hydrateRoot(root, React.createElement(App))
 }
 ```
@@ -132,31 +130,15 @@ The `App` component uses this hook to manage live data via a client-side TupleSt
 
 ```typescript
 function useLiveData(opts: {
-  pattern, params, tuples, rawRows, nestingTree, clauseMeta
+  pattern, params, rawRows, nestingTree, clauseMeta
 }): { data: any; tupleStore: TupleStore }
 ```
 
-- Creates a `TupleStore` from the initial tuples and nesting metadata
-- Subscribes to WebSocket for the route pattern + params
-- On `patch` message, calls `tupleStore.applyServerPatch()` with the new tuples/rawRows
+- Creates a `TupleStore` from the initial rawRows and nesting metadata
+- Registers a refetch handler with the LiveUpdateManager for the route pattern + params
+- On SSE invalidation, refetches `/api/*` and calls `tupleStore.applyServerPatch()` with the new rawRows
 - The TupleStore runs `autoShape` locally and notifies React via `useSyncExternalStore`
 - Returns current auto-shaped data and the TupleStore (used by mutations for optimistic updates)
-
-### Frame Discovery
-
-Frames emit data attributes during SSR:
-
-```html
-<div data-frame-pattern="/channel/:channelId" data-frame-params='{"channelId":"ch-1"}'>
-  <!-- frame content -->
-</div>
-```
-
-The `subscribeToFrames()` function:
-1. Queries all `[data-frame-pattern]` elements
-2. Opens a WebSocket if there are frames
-3. Subscribes to each frame's route
-4. On patch, loads the page module and re-renders the frame with `createRoot`
 
 ### Client Entry
 
@@ -167,9 +149,9 @@ The Vite plugin automatically generates the client entry, registering page modul
 After hydration, pages automatically receive updates:
 
 1. Server mutation triggers `pg_notify`
-2. PgListener receives notification, re-queries affected views
-3. WebSocket broadcasts new tuples/rawRows to subscribers
-4. `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape`
+2. PgListener receives notification, row-level filters against subscriptions
+3. LiveServer sends SSE `invalidate` event to matching clients
+4. Client refetches `/api/*`, `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape`
 5. Component re-renders with confirmed data
 
-For the mutation caller, the update is **optimistic** --- the UI updates instantly before step 1, and the server confirmation silently replaces the optimistic data. For other clients, the update arrives via WebSocket. No manual refetch or polling needed.
+For the mutation caller, the update is **optimistic** --- the UI updates instantly before step 1, and the server confirmation silently replaces the optimistic data. For other clients, the update arrives via SSE-triggered refetch. No manual refetch or polling needed.

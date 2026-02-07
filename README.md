@@ -12,7 +12,7 @@ Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 2. 📝 **A `routes.ts` file** — every route and its datalog-style query, all in one place
 3. ⚛️ **Page components** in `routes/` — React components that receive auto-shaped nested data as props
 
-The framework handles _everything_ in between: parsing the datalog, compiling to Prisma queries, executing joins in topological order, nesting flat tuples into hierarchical JSON, rendering via streaming SSR, and pushing live updates over WebSocket.
+The framework handles _everything_ in between: parsing the datalog, compiling to Prisma queries, executing joins in topological order, nesting flat rows into hierarchical JSON, rendering via streaming SSR, and pushing live updates over SSE.
 
 ## Core Features
 
@@ -38,7 +38,7 @@ export default routes({
 
 - `$channelId` binds to the URL parameter
 - `?authorId` creates a join between `message` and `user`
-- The framework figures out execution order, runs the queries, and **auto-shapes** flat tuples into nested JSON — your component gets `{ channel, message: [{ ..., author }] }` with zero boilerplate
+- The framework figures out execution order, runs the queries, and **auto-shapes** flat rows into nested JSON — your component gets `{ channel, message: [{ ..., author }] }` with zero boilerplate
 
 ### 🖼 Frames — Composable Route Embedding
 
@@ -76,11 +76,11 @@ Links starting with `?` navigate frames without refetching page data. Routes can
 Mutations trigger a pipeline that broadcasts changes to every connected client in real time:
 
 ```
-mutation call → Prisma write → pg_notify → PgListener → cache diff → WebSocket → client re-render
+mutation call → Prisma write → pg_notify → PgListener → SSE invalidation → client refetch → re-render
 ```
 
 - 🏎️ The mutation caller gets an **optimistic update** — the UI updates instantly before the server responds
-- 👥 Other clients see the change arrive via WebSocket within milliseconds
+- 👥 Other clients see the change arrive via SSE-triggered refetch within milliseconds
 - 🔄 When the server confirms, optimistic data is silently replaced with the real thing
 - 💥 If the POST fails, the optimistic change rolls back automatically
 
@@ -127,18 +127,17 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │                                                                    │
 │  framework/                                                        │
 │    runtime/           Importable as 'eggplant' and 'eggplant/react'│
-│      autoShape.ts     Nests flat tuples into hierarchical JSON     │
+│      autoShape.ts     Nests flat rows into hierarchical JSON       │
 │      mutations.ts     mutate() + optimistic update machinery       │
 │      routes.ts        Browser-safe route matching                  │
 │      react/                                                        │
 │        Frame.tsx      Named frames, query param resolution         │
-│        Link.tsx       Client-side navigation                       │
 │        router.ts      Client-side router, frame navigation         │
 │        hydrate.ts     Client hydration with live update setup      │
-│        tupleStore.ts  Client tuple store with optimistic support   │
-│        useLiveData.ts React hook for TupleStore + WebSocket        │
+│        tupleStore.ts  Client-side store with optimistic support    │
+│        liveUpdates.ts SSE-based live update manager (EventSource)  │
+│        useLiveData.ts React hook for TupleStore + SSE subscription │
 │        useRouter.ts   React hook for route state                   │
-│        wsManager.ts   WebSocket connection management              │
 │                                                                    │
 │    build/             Codegen + parsing (runs at startup)          │
 │      codegen.ts       Generates TypeScript types from routes+schema│
@@ -146,14 +145,12 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │      viewParser.ts    Parses datalog view syntax                   │
 │      queryPlanner.ts  Compiles views into Prisma query plans       │
 │                                                                    │
-│    plugin/            Vite plugin + HTTP/WS servers                │
+│    plugin/            Vite plugin + HTTP server + live updates     │
 │      index.ts         Vite plugin entry point                      │
 │      execute.ts       Route compilation + query execution          │
 │      server.ts        Hono HTTP server (JSON API, SSR, mutations)  │
-│      cache.ts         Tuple cache with table-based reverse index   │
-│      diff.ts          PK-based tuple diffing                       │
+│      live.ts          SSE live server + subscription registry      │
 │      listener.ts      PgListener for Postgres LISTEN/NOTIFY        │
-│      ws.ts            WebSocket server for live broadcasts         │
 │      react/                                                        │
 │        render.ts      SSR rendering pipeline                       │
 │        Shell.tsx      HTML document shell                          │
@@ -175,21 +172,21 @@ schema.prisma ──→ Schema Parser ──→ type info + PK detection
                                          │
 routes.ts (datalog views) ──→ View Parser ──→ Query Planner ──→ Prisma findMany
                                          │                          │
-                                   generated types            flat tuples
+                                   generated types              rawRows
                                          │                          │
                                    routes/*.tsx              autoShape (nesting)
                                    (typed props)                    │
                                          │                    nested JSON data
                                          │                          │
                               mutations export        renderToPipeableStream (SSR)
-                                         │                          │
-                              auto POST endpoints     TupleCache stores result
+                                         │
+                              auto POST endpoints     pg_notify → PgListener
                                                                     │
-                              Vite plugin injects       pg_notify → PgListener
+                              Vite plugin injects       LiveServer (SSE)
                               client hydration                      │
-                                         │                    WS broadcast
+                                         │                 invalidation event
                                          ▼                          │
-                              TupleStore (client)  ◄────────────────┘
+                              TupleStore (client)  ◄── refetch /api/*
                               + optimistic layer
                                          │
                               autoShape (client-side) → re-render
@@ -227,7 +224,7 @@ Every route is accessible multiple ways:
 - **Vite** — dev server + client bundle, eggplant as a plugin
 - **Hono** — HTTP server, used as Vite middleware
 - **pg** — raw Pool for pg_notify, Client for LISTEN
-- **ws** — WebSocket server for live updates
+- **SSE** — Server-Sent Events for live update invalidation
 - **Tailwind CSS 4** — styling
 
 ## Docs
@@ -238,7 +235,7 @@ Detailed documentation for each subsystem lives in [`framework/docs/`](./framewo
 - [Pages](./framework/docs/pages.md) — component structure, typing, mutations
 - [Mutations](./framework/docs/mutations.md) — isomorphic mutations, `mutate()`, type safety
 - [Optimistic Updates](./framework/docs/optimistic-updates.md) — zero-config optimistic UI, reconciliation
-- [Live Updates](./framework/docs/live-updates.md) — pg_notify, caching, diffing, WebSocket broadcast
+- [Live Updates](./framework/docs/live-updates.md) — pg_notify, SSE invalidation, client refetch
 - [Frames](./framework/docs/frames.md) — named frames, query param navigation, belongsInFrame routes, streaming
 - [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen

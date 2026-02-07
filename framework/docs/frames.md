@@ -125,7 +125,7 @@ When React encounters a `<Frame>` during server rendering:
 1. **Resolve src** --- the effective src is determined from props and query params
 2. **Match** --- the src is matched against the route table to find the target route and extract parameters
 3. **Resolve** --- the target route's page module is dynamically imported, providing the React component
-4. **Execute** --- the target route's view queries run against Prisma, and auto-shape nests the flat tuples into props
+4. **Execute** --- the target route's view queries run against Prisma, and auto-shape nests the flat rows into props
 5. **Render** --- the sub-page component renders inline, wrapped in its own `FrameContext`
 
 The Frame uses React 19's `use()` hook to suspend while this pipeline runs. This means Frames are Suspense boundaries --- the outer page shell streams to the browser immediately, and each Frame streams in as its data resolves.
@@ -214,10 +214,10 @@ The `searchParams` field is populated from the incoming request during SSR. Name
 On the client after hydration, Frames work differently:
 
 1. **Resolve src** --- from props and the router's current query string
-2. **Fetch** --- `GET /api/{src}` to get tuples and nesting metadata
+2. **Fetch** --- `GET /api/{src}` to get rawRows and nesting metadata
 3. **Load module** --- dynamically import the page component
 4. **Create TupleStore** --- for optimistic updates and live data
-5. **Subscribe** --- open a WebSocket subscription for the frame's route
+5. **Subscribe** --- register with the SSE LiveUpdateManager for the frame's route
 6. **Render** --- render the page component with shaped data
 
 Client Frames subscribe to the router state. When query params change (e.g., the user clicks a link that targets a named Frame), the Frame re-resolves its src and fetches new data if the src changed.
@@ -228,7 +228,7 @@ Frame resolution promises are cached per `src` within a single render pass. If t
 
 ## Live Updates
 
-Frames receive live updates via WebSocket, just like top-level pages.
+Frames receive live updates via SSE, just like top-level pages.
 
 ### Server-Side Data Attributes
 

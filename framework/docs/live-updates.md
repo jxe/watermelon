@@ -1,6 +1,6 @@
 # Live Updates
 
-Eggplant provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, caching, diffing, and WebSocket broadcast.
+Eggplant provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, SSE invalidation, and client-side refetch.
 
 ## Architecture Overview
 
@@ -14,16 +14,16 @@ POST to server --> Prisma call + pg_notify('eggplant_<table>', row_data)
 PgListener (LISTEN on eggplant_* channels)
     |
     v
-Row-level filtering (skip unrelated views)
+Row-level filtering (skip unrelated subscriptions)
     |
     v
-Re-query affected views, diff against cache
+SSE "invalidate" event to subscribed clients
     |
     v
-WebSocket broadcast (tuples + rawRows to subscribers)
+Client refetches /api/* for affected route
     |
     v
-Client TupleStore applies patch --> reconcile optimistic ops
+TupleStore applies patch --> reconcile optimistic ops
     |
     v
 autoShape --> re-render with confirmed data
@@ -31,17 +31,17 @@ autoShape --> re-render with confirmed data
 
 ## Server Components
 
-### Tuple Cache (`framework/plugin/cache.ts`)
+### LiveServer (`framework/plugin/live.ts`)
 
-The server maintains a cache of executed views:
+The SSE-based live server manages client connections and subscription routing:
 
-- **Key**: route pattern + params (e.g., `/channel/:channelId?channelId=ch-1`)
-- **Value**: raw tuples, shaped data, timestamp, and resolved clause bindings
+- **SSE endpoint**: `GET /live?url=<page URL>` opens a persistent EventSource connection
+- **Subscription derivation**: parses the page URL to derive subscriptions for the main page route and all frame query params (e.g., `?main=/channel/ch-1&profile=/user/u1`)
+- **Subscription index**: reverse index from cache key to connected clients
+- **Table index**: forward index from table name to subscription keys (for PgListener)
+- **Invalidation broadcast**: when PgListener reports a change, sends `event: invalidate` to all clients subscribed to the affected route
 
-The cache enables:
-- Fast responses for repeated requests
-- Diffing old vs new data after changes
-- Row-level filtering (knowing which params a view was executed with)
+The server does not cache query results or diff data --- it simply tells clients to refetch. This keeps the server stateless (aside from connection tracking) and avoids stale cache issues.
 
 ### PgListener (`framework/plugin/listener.ts`)
 
@@ -55,59 +55,26 @@ LISTEN eggplant_channel;
 
 When a notification arrives:
 1. Parse the payload to get `table` and affected `row` data
-2. Find cached views that reference this table
-3. **Row-level filter**: skip views whose bound params don't match the affected row
-4. Re-execute matching views and diff against cached data
-5. Update cache and call `onDiff` callback
+2. Find subscriptions that reference this table (via LiveServer's table index)
+3. **Row-level filter**: skip subscriptions whose bound params don't match the affected row
+4. Call `broadcastInvalidation()` for matching subscriptions
 
 ### Row-Level Filtering
 
-Not every cached view needs to update when a row changes. If a message is created in `channel-A`, views cached for `channel-B` are unaffected.
+Not every subscription needs to invalidate when a row changes. If a message is created in `channel-A`, subscriptions for `channel-B` are unaffected.
 
-The listener compares the notification payload against each view's resolved bindings:
+The listener compares the notification payload against each subscription's resolved bindings:
 
 ```typescript
 // Notification: { table: 'message', row: { channelId: 'ch-A' } }
-// Cached view: /channel/:channelId with params { channelId: 'ch-B' }
+// Subscription: /channel/:channelId with params { channelId: 'ch-B' }
 // -> Skip (channelId doesn't match)
 
-// Cached view: /channel/:channelId with params { channelId: 'ch-A' }
-// -> Revalidate (channelId matches)
+// Subscription: /channel/:channelId with params { channelId: 'ch-A' }
+// -> Invalidate (channelId matches)
 ```
 
-### Tuple Diff (`framework/plugin/diff.ts`)
-
-After re-querying a view, the new tuples are diffed against the cached tuples:
-
-```typescript
-interface TupleDiff {
-  added: Record<string, any>[]
-  removed: Record<string, any>[]
-  changed: { old: Record<string, any>; new: Record<string, any> }[]
-}
-```
-
-Diffing uses the `_pk` (primary key) field that's automatically included in every tuple. Rows with new PKs are "added", missing PKs are "removed", and same-PK rows with different values are "changed".
-
-### WebSocket Server (`framework/plugin/ws.ts`)
-
-Clients subscribe to routes via WebSocket:
-
-```typescript
-// Client -> Server
-{ type: 'subscribe', pattern: '/channel/:channelId', params: { channelId: 'ch-1' } }
-
-// Server -> Client (on data change)
-{ type: 'patch', pattern: '/channel/:channelId', params: { channelId: 'ch-1' },
-  tuples: { message: [...], author: [...] },
-  rawRows: { message: [...], author: [...] } }
-```
-
-The WS server maintains:
-- A map of connected clients and their subscriptions
-- A reverse index from cache keys to subscribed clients
-
-When `onDiff` is called, the server broadcasts the updated tuples and rawRows to all subscribers of that cache key. The client then runs `autoShape` locally to derive the final component props.
+If the notification doesn't include the filtered column, the subscription is conservatively invalidated.
 
 ## Client Components
 
@@ -115,18 +82,27 @@ When `onDiff` is called, the server broadcasts the updated tuples and rawRows to
 
 On page load, the client:
 
-1. Reads `window.__EGGPLANT__` (pattern, params, tuples, rawRows, nestingTree, clauseMeta)
+1. Reads `window.__EGGPLANT__` (pattern, params, rawRows, nestingTree, clauseMeta)
 2. Dynamically imports the page module
-3. Verifies client-side shaping matches server by running `autoShape(nestingTree, rawRows, tuples)`
-4. Initializes the router with tuple data
+3. Runs `autoShape(nestingTree, rawRows)` client-side to verify it matches server output
+4. Initializes the router with route data
 5. Renders with `hydrateRoot` --- the `App` component creates a `TupleStore` and binds mutations with optimistic update support
-6. Subscribes to WebSocket for the current route
+6. Opens an SSE connection for the current page URL
+
+### LiveUpdateManager (`framework/runtime/react/liveUpdates.ts`)
+
+A singleton that manages the SSE connection:
+
+- **Single EventSource** per page, derived from the current URL (including frame query params)
+- **Reconnects** on client-side navigation (new URL = new connection)
+- **Handler registry**: components register refetch callbacks keyed by pattern + params
+- On `invalidate` event, calls the matching handler which refetches `/api/*` and applies the server patch
 
 ### TupleStore (`framework/runtime/react/tupleStore.ts`)
 
-The client-side tuple store holds raw tuples and re-derives shaped data locally:
+The client-side store holds rawRows and re-derives shaped data locally:
 
-- Stores base `tuples` and `rawRows` (from server)
+- Stores base `rawRows` (from server)
 - Layers optimistic ops on top (creates, updates, deletes from pending mutations)
 - Runs `autoShape` to produce component props
 - Uses `useSyncExternalStore` for efficient React integration
@@ -138,32 +114,24 @@ The `App` component uses this hook to manage live data:
 
 ```typescript
 function useLiveData(opts: {
-  pattern, params, tuples, rawRows, nestingTree, clauseMeta
+  pattern, params, rawRows, nestingTree, clauseMeta
 }): { data: any; tupleStore: TupleStore }
 ```
 
-- Creates a `TupleStore` from the initial tuples and nesting metadata
-- Subscribes to WebSocket for the route pattern + params
-- On `patch` message, calls `tupleStore.applyServerPatch()` with the new tuples
-- Returns current auto-shaped data and the tupleStore (for mutation binding)
+- Creates a `TupleStore` from the initial rawRows and nesting metadata
+- Registers a refetch handler with the LiveUpdateManager for the route pattern + params
+- On invalidation, refetches `/api/*` and calls `tupleStore.applyServerPatch()` with the new rawRows
+- Returns current auto-shaped data and the TupleStore (for mutation binding)
 
 ### Frame Live Updates
 
-Frames emit data attributes during SSR:
-
-```html
-<div data-frame-pattern="/channel/:channelId" data-frame-params='{"channelId":"ch-1"}'>
-  <!-- frame content -->
-</div>
-```
-
-On hydration, `subscribeToFrames()` finds all frame elements and subscribes to their routes. When a patch arrives for a frame's route, the frame re-renders with the new data using `createRoot`.
+Client-side Frames create their own TupleStore and register their own refetch handler with the LiveUpdateManager. Since the SSE connection is derived from the full page URL (including frame query params), invalidation events for frame routes are automatically delivered.
 
 ## Enabling Live Updates
 
 ### Server Setup
 
-Live updates are configured automatically by the Eggplant Vite plugin. When `DATABASE_URL` is set in your environment, the plugin sets up the pg pool, PgListener, WebSocket server, and cache internally. No manual `createServer` call is needed.
+Live updates are configured automatically by the Eggplant Vite plugin. When `DATABASE_URL` is set in your environment, the plugin sets up the pg pool, PgListener, and LiveServer internally. No manual setup is needed.
 
 ### Client Setup
 
@@ -171,13 +139,13 @@ The Vite plugin automatically generates the client entry, registering page modul
 
 ## Data Flow Example
 
-1. User A views `/channel/ch-1` --- SSR renders the page, client hydrates with tuples and subscribes via WS
-2. User B sends a message in `ch-1` --- `mutations.sendMessage()` optimistically inserts a tuple, then POSTs to server
+1. User A views `/channel/ch-1` --- SSR renders the page, client hydrates and opens SSE connection
+2. User B sends a message in `ch-1` --- `mutations.sendMessage()` optimistically inserts a row, then POSTs to server
 3. User B sees the message **instantly** (optimistic update)
 4. Server executes `prisma.message.create()` and `pg_notify('eggplant_message', { channelId: 'ch-1', ... })`
-5. PgListener receives notification, finds cached view for `/channel/ch-1`
-6. Re-queries the channel view, diffs tuples, updates cache
-7. WS broadcasts `{ type: 'patch', pattern, params, tuples, rawRows }` to User A and User B
+5. PgListener receives notification, finds subscriptions for `/channel/ch-1`
+6. LiveServer sends `event: invalidate` to User A and User B via SSE
+7. Both clients refetch `/api/channel/ch-1`, receive fresh rawRows
 8. Both clients' TupleStores apply the server patch, reconcile optimistic ops, run `autoShape`
 9. React re-renders with the confirmed data (User B's optimistic message is seamlessly replaced with the real one)
 
@@ -185,18 +153,16 @@ All of this happens automatically --- no manual refetch or polling needed.
 
 ## Primary Keys
 
-Live updates rely on primary keys to diff tuples. The framework:
+The framework relies on primary keys for optimistic update reconciliation:
 
 1. Parses `@id` from your Prisma schema
 2. Automatically includes the PK column in every query
-3. Adds `_pk` to every tuple in the output
-4. Uses `_pk` for add/remove/change detection in diffs
+3. Uses the PK column for optimistic create/update/delete matching
 
-Components don't need to use `_pk` --- it's there for the framework's internal diffing.
+Components don't need special handling for PKs --- they're just regular fields in the auto-shaped data.
 
 ## Known Limitations
 
-- **No cache eviction**: the server cache grows unbounded (no LRU/TTL yet)
 - **No composite PK support**: only single-column `@id` is supported, not `@@id`
-- **Full tuple broadcast**: patches send the full tuples/rawRows for all aliases, not granular per-alias diffs (simpler reconciliation, same bandwidth as before)
+- **Full refetch on invalidation**: clients refetch the entire route's data on invalidation, not granular per-alias patches (simpler implementation, works well for typical view sizes)
 - **Optimistic reconciliation timing**: rapid successive creates may briefly show apparent duplicates during the window between the optimistic insert and the server confirmation (see [Optimistic Updates](./optimistic-updates.md))

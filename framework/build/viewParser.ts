@@ -7,7 +7,7 @@
 //
 // column     — bare column name: SELECT this column (no join semantics)
 // *          — wildcard: SELECT all scalar columns not already listed
-// ?variable  — bind this column to a named variable (appears in tuple output)
+// ?variable  — bind this column to a named variable (used for cross-clause joins)
 // $param     — filter: column must equal the route param of this name
 // literal    — filter: column must equal this constant (true, false, "string", 123)
 
@@ -19,7 +19,7 @@ export interface ViewBinding {
 }
 
 export interface ViewClause {
-  alias: string          // display name in tuple output (defaults to table name)
+  alias: string          // display name in output (defaults to table name)
   table: string          // actual model/table name
   bindings: ViewBinding[]
   wildcard: boolean      // true if * was present — expanded in query planner

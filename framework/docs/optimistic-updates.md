@@ -1,6 +1,6 @@
 # Optimistic Updates
 
-Mutations in Eggplant are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic tuple from your mutation descriptor and applies it to the local tuple store immediately.
+Mutations in Eggplant are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic row from your mutation descriptor and applies it to the local TupleStore immediately.
 
 ## How It Works
 
@@ -11,8 +11,8 @@ User calls mutation(input)
 argsFn(params, input) --> Prisma args
     |
     +------> TupleStore.pushOptimistic()
-    |           --> derive tuple from args.data
-    |           --> insert into local tuple store
+    |           --> derive rawRow from args.data
+    |           --> insert into local store
     |           --> autoShape --> instant re-render
     |
     +------> POST /api/.../mutationName (in parallel)
@@ -21,11 +21,11 @@ argsFn(params, input) --> Prisma args
             Server executes Prisma call + pg_notify
                 |
                 v
-            PgListener --> revalidate --> WS broadcast
+            PgListener --> SSE invalidation --> client refetch
                 |
                 v
             TupleStore.applyServerPatch()
-                --> replace base tuples with server data
+                --> replace base rawRows with server data
                 --> reconcile optimistic ops (remove confirmed)
                 --> autoShape --> re-render with real data
 ```
@@ -49,8 +49,8 @@ export const mutations = {
 ...is already optimistic. When `mutations.sendMessage({ body: 'Hello', authorId: 'u1' })` is called:
 
 1. The framework reads the `data` fields from `argsFn` (`channelId`, `body`, `authorId`)
-2. A temporary tuple is created with those fields plus a placeholder PK
-3. The tuple is inserted into the `message` clause's local tuple array
+2. A temporary rawRow is created with those fields plus a placeholder PK
+3. The row is inserted into the `message` clause's local rawRows array
 4. `autoShape` runs, producing updated props
 5. React re-renders immediately with the new message visible
 
@@ -60,24 +60,24 @@ The framework handles different mutation operations:
 
 | Operation | Optimistic Behavior |
 |-----------|-------------------|
-| `create` | New tuple inserted with temp PK. Missing fields (server defaults, timestamps) are `null`. |
-| `update` | Existing tuple found by PK from `where`, merged with `data` fields. |
-| `delete` | Existing tuple removed by PK from `where`. |
+| `create` | New row inserted with temp PK. Missing fields (server defaults, timestamps) are `null`. |
+| `update` | Existing row found by PK from `where`, merged with `data` fields. |
+| `delete` | Existing row removed by PK from `where`. |
 
 If the mutation targets a table that isn't referenced in the current view's clauses, no optimistic update occurs --- the server patch will update the data when it arrives.
 
-## Client-Side Tuple Store
+## Client-Side TupleStore
 
-The optimistic update system is built on the `TupleStore` --- a client-side store that holds the same raw tuples the server uses, runs `autoShape` locally, and layers optimistic operations on top.
+The optimistic update system is built on the `TupleStore` --- a client-side store that holds rawRows (the same Prisma results the server produces), runs `autoShape` locally, and layers optimistic operations on top.
 
 ```
-Base tuples (from server)
+Base rawRows (from server)
     + optimistic creates (appended)
     + optimistic updates (merged)
     - optimistic deletes (filtered)
     |
     v
-autoShape(nestingTree, mergedRawRows, mergedTuples)
+autoShape(nestingTree, mergedRawRows)
     |
     v
 React component props
@@ -87,7 +87,7 @@ The TupleStore uses React's `useSyncExternalStore` for efficient re-rendering --
 
 ## Reconciliation
 
-When the server's WebSocket patch arrives with the real data, the framework reconciles optimistic ops:
+When the server patch arrives (via SSE-triggered refetch) with the real data, the framework reconciles optimistic ops:
 
 **Creates**: The framework checks if any server row matches all the non-PK fields you provided in the mutation's `data`. If a match is found, the optimistic op is considered confirmed and removed. The real server row (with the actual PK, timestamps, and any server-generated fields) takes over.
 
@@ -115,29 +115,28 @@ const handleSubmit = async (e: React.FormEvent) => {
 }
 ```
 
-The rollback removes the optimistic tuple, re-runs `autoShape`, and the UI reverts to its previous state.
+The rollback removes the optimistic row, re-runs `autoShape`, and the UI reverts to its previous state.
 
 ## Hydration Data
 
-The server sends raw tuples alongside shaped data during SSR:
+The server sends rawRows alongside shaped data during SSR:
 
 ```typescript
 window.__EGGPLANT__ = {
   pattern: '/channel/:channelId',
   params: { channelId: 'ch-1' },
   data: { /* shaped data for SSR */ },
-  tuples: { /* per-clause tuples with _pk */ },
   rawRows: { /* per-clause raw DB rows */ },
   nestingTree: { /* join structure for autoShape */ },
   clauseMeta: [ /* table/PK/column info for optimistic mutation derivation */ ],
 }
 ```
 
-On hydration, the client verifies that `autoShape(nestingTree, rawRows, tuples)` produces the same result as the server, then takes over with the TupleStore for all subsequent updates.
+On hydration, the client runs `autoShape(nestingTree, rawRows)` to verify it matches the server output, then takes over with the TupleStore for all subsequent updates.
 
 ## Known Limitations
 
 - **Placeholder values**: Optimistic creates use `null` for server-generated fields (auto-increment IDs, `createdAt` timestamps, database defaults). Your components should handle `null` gracefully for these fields. The real values arrive with the server patch.
 - **Rapid creates**: If you fire multiple creates in quick succession, earlier server patches may not match later optimistic ops (since reconciliation uses field matching). The unmatched ops survive until their own patch arrives, which may briefly show apparent duplicates. In practice the latency is low enough that this is imperceptible.
 - **Table must be in the view**: Optimistic updates only work for mutations targeting tables that appear as clauses in the current route's view. Cross-route optimistic updates are not supported.
-- **Batch operations**: `createMany`, `updateMany`, and `deleteMany` are not optimistically applied (the framework doesn't know how to derive individual tuples from batch args).
+- **Batch operations**: `createMany`, `updateMany`, and `deleteMany` are not optimistically applied (the framework doesn't know how to derive individual rows from batch args).

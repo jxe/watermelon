@@ -221,10 +221,6 @@ When a view executes, the framework automatically nests the results into hierarc
 - **Cardinality is inferred from the schema**: if a clause is filtered/joined on its primary key column, it produces a singular object (or `null`). Otherwise it produces an array.
 - **Root clauses** (no join dependency) become top-level keys in the output.
 
-### Flat tuples (internal)
-
-The underlying flat tuple arrays (with auto-generated variable names) are still available via `RouteViews` types and the cache/diff system. These are used internally for join matching and live update diffing.
-
 ## Full Example
 
 Given this schema:

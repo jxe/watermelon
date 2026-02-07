@@ -35,8 +35,7 @@ The parser handles a practical subset of Prisma schema syntax:
 
 The parser detects `@id` attributes and tracks which field is the primary key for each model. This enables:
 
-- **`_pk` in tuples**: every tuple includes a `_pk` field with the row's primary key value
-- **Tuple diffing**: the live update system uses `_pk` to detect added/removed/changed rows
+- **PK always selected**: every query includes the primary key column, ensuring rows can be identified for optimistic updates and reconciliation
 - **`getPrimaryKey(model)`**: helper function to get a model's PK field name
 
 Currently only single-column `@id` is supported, not composite `@@id`.
@@ -79,38 +78,7 @@ npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.ty
 
 For each route, the codegen produces:
 
-1. **A tuple interface per clause** --- fields come from variable bindings (explicit `?variable` names or auto-generated `{alias}_{column}` names for bare columns), types come from the schema
-
-```typescript
-export interface WorkspaceWorkspaceId_ChannelTuple {
-  channel_id: string
-  channel_name: string
-  channel_topic: string | null
-}
-```
-
-2. **An aggregate tuples interface per route** --- keys are clause aliases, values are arrays of the clause tuple type
-
-```typescript
-export interface WorkspaceWorkspaceIdTuples {
-  workspace: WorkspaceWorkspaceId_WorkspaceTuple[]
-  channel: WorkspaceWorkspaceId_ChannelTuple[]
-  membership: WorkspaceWorkspaceId_MembershipTuple[]
-  member: WorkspaceWorkspaceId_MemberTuple[]
-}
-```
-
-3. **A `RouteViews` map** --- connects route patterns to their flat tuple types (legacy)
-
-```typescript
-export interface RouteViews {
-  '/workspace/:workspaceId': WorkspaceWorkspaceIdTuples
-  '/channel/:channelId': ChannelChannelIdTuples
-  // ...
-}
-```
-
-4. **Auto-shape interfaces per clause** --- using column names (not variable names) with nested children
+1. **Auto-shape interfaces per clause** --- using column names with nested children, types from the schema
 
 ```typescript
 export interface ChannelChannelId_MessageAutoShape {
@@ -123,7 +91,7 @@ export interface ChannelChannelId_MessageAutoShape {
 }
 ```
 
-5. **A `RouteProps` map** --- connects route patterns to their auto-shaped types
+2. **A `RouteProps` map** --- connects route patterns to their auto-shaped types
 
 ```typescript
 export interface RouteProps {
@@ -142,8 +110,6 @@ import type { RouteProps } from '../generated/eggplant.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
-
-The `RouteViews` interface (flat tuples with internal variable names) is still generated for the cache/diff system.
 
 ### Type Flow
 

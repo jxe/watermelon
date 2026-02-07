@@ -103,9 +103,9 @@ During hydration, `bindMutations()` patches each mutation so calling it both app
 
 ```typescript
 // What happens when you call mutations.sendMessage({ body: 'Hello' })
-// 1. Optimistic: TupleStore inserts a new message tuple immediately
+// 1. Optimistic: TupleStore inserts a new message row immediately
 // 2. POST: fetch('/api/channel/ch-1/sendMessage', { body, authorId })
-// 3. On error: optimistic tuple is rolled back
+// 3. On error: optimistic row is rolled back
 ```
 
 The route params (e.g., `channelId: 'ch-1'`) come from the hydration context --- you only pass the user input. The TupleStore is provided automatically by the framework during hydration.
@@ -114,11 +114,11 @@ The route params (e.g., `channelId: 'ch-1'`) come from the hydration context ---
 
 Mutations are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server responds:
 
-1. The framework derives a tuple from your `argsFn` result and inserts it into the local tuple store
+1. The framework derives a row from your `argsFn` result and inserts it into the local TupleStore
 2. `autoShape` runs client-side, producing updated props
 3. React re-renders immediately with the new data visible
 4. The POST to the server happens in parallel
-5. When the server confirms via WebSocket, the optimistic data is silently replaced with real data
+5. When the server confirms (via SSE-triggered refetch), the optimistic data is silently replaced with real data
 
 If the POST fails, the optimistic change is automatically rolled back.
 
@@ -130,12 +130,12 @@ After a mutation executes on the server:
 
 1. **pg_notify** sends a notification on `eggplant_<table>` with the affected row data
 2. **PgListener** receives the notification and checks which cached views might be affected
-3. Affected views are re-queried and diffed against the cache
-4. **WebSocket** broadcasts the updated tuples to subscribed clients
+3. **LiveServer** sends SSE invalidation events to subscribed clients
+4. Clients refetch `/api/*` for the affected route
 5. The client's **TupleStore** applies the server patch, reconciles any pending optimistic ops, and re-derives shaped data via `autoShape`
 6. React re-renders with the confirmed data
 
-This means after `sendMessage()` resolves, the new message automatically appears for **all** users viewing that channel --- the sender saw it immediately (optimistic), and other users see it as soon as the WebSocket patch arrives.
+This means after `sendMessage()` resolves, the new message automatically appears for **all** users viewing that channel --- the sender saw it immediately (optimistic), and other users see it as soon as the SSE invalidation triggers a refetch.
 
 ## Mutation Operations
 
