@@ -35,8 +35,16 @@ export default routes({
     `,
   },
 
+  '/workspace/:workspaceId/new-channel': {
+    belongsInFrame: 'modal',
+    page: 'workspace.$workspaceId.new-channel',
+    data: `
+      workspace(id: $workspaceId, name)
+    `,
+  },
+
   '/user/:userId': {
-    belongsInFrame: 'profile',
+    belongsInFrame: 'modal',
     page: 'user.$userId',
     data: `
       user(id: $userId, name, avatar, status)

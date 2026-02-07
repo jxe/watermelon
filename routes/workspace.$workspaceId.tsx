@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react'
 import { Frame } from 'eggplant/react'
-import type { RouteProps } from '../generated/eggplant.types'
+import { mutate, type RouteProps } from '../generated/eggplant.types'
+
+export const mutations = {
+  joinWorkspace: mutate('membership', 'create',
+    (params, input: { userId: string }) => ({
+      data: { userId: input.userId, workspaceId: params.workspaceId },
+    })
+  ),
+}
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
@@ -27,6 +35,12 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
             </li>
           ))}
         </ul>
+        <a
+          href={`?modal=/workspace/${workspace?.id}/new-channel`}
+          className="text-[#cdb4db] text-xs no-underline opacity-70 hover:opacity-100 mt-1 inline-block"
+        >
+          + Add Channel
+        </a>
 
         <h3 className="text-xs uppercase opacity-70 mt-6">
           Members ({membership.length})
@@ -35,7 +49,7 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
           {membership.map(m => (
             <li key={m.userId} className="py-1 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#2bac76] inline-block" />
-              <a href={`?profile=/user/${m.userId}`} className="text-[#cdb4db] no-underline">
+              <a href={`?modal=/user/${m.userId}`} className="text-[#cdb4db] no-underline">
                 {m.member?.name ?? 'Unknown'}
               </a>
               {m.role === 'admin' && <span className="text-[0.7em] opacity-60">admin</span>}
@@ -49,6 +63,16 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
               <span className="w-2 h-2 rounded-full bg-[#2bac76] inline-block" />
               <span className="text-sm">{currentMember.member?.name}</span>
             </div>
+          ) : currentUserId ? (
+            <button
+              onClick={async () => {
+                await mutations.joinWorkspace({ userId: currentUserId })
+                window.location.reload()
+              }}
+              className="w-full bg-white/20 text-white py-2 px-4 rounded text-sm font-semibold hover:bg-white/30 cursor-pointer"
+            >
+              Join Workspace
+            </button>
           ) : (
             <a href="/register" className="text-[#cdb4db] text-sm no-underline">
               Sign in / Register
@@ -66,8 +90,8 @@ export default function Workspace({ workspace, channel, membership }: RouteProps
         />
       </main>
 
-      {/* User profile: frame renders its own modal when targeted via ?profile= */}
-      <Frame name="profile" />
+      {/* Modal frame: renders user profiles, new-channel form, etc. via ?modal= */}
+      <Frame name="modal" />
     </div>
   )
 }

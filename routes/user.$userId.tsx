@@ -7,14 +7,14 @@ export default function UserProfile({ user, membership }: RouteProps['/user/:use
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           const a = document.createElement('a')
-          a.href = '?profile='
+          a.href = '?modal='
           a.click()
         }
       }}
     >
       <div className="bg-white rounded-lg shadow-xl w-[480px] max-h-[80vh] overflow-y-auto relative">
         <a
-          href="?profile="
+          href="?modal="
           className="absolute top-3 right-3 text-gray-400 hover:text-gray-700 text-xl leading-none no-underline"
         >
           &times;
@@ -42,7 +42,7 @@ export default function UserProfile({ user, membership }: RouteProps['/user/:use
               <ul className="list-none p-0">
                 {(m.channel ?? []).map(ch => (
                   <li key={ch.id} className="py-1">
-                    <a href={`?main=/channel/${ch.id}&profile=`} className="text-[#1264a3] no-underline">
+                    <a href={`?main=/channel/${ch.id}&modal=`} className="text-[#1264a3] no-underline">
                       # {ch.name}
                     </a>
                   </li>
