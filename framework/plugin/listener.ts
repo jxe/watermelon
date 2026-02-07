@@ -1,24 +1,16 @@
-// Postgres LISTEN + cache revalidation with row-level filtering.
+// Postgres LISTEN + invalidation with row-level filtering.
 //
 // Listens on eggplant_<table> channels. When a notification arrives,
-// checks which cached views reference that table, filters by row-level
-// param/constant bindings, re-queries matching views, diffs, and calls onDiff.
+// checks which subscriptions reference that table, filters by row-level
+// param/constant bindings, and calls onInvalidate for matching subscriptions.
 
 import { Client as PgClient } from 'pg'
-import { TupleCache, CachedView, ResolvedClauseBindings } from './cache'
-import { diffTuples, TupleDiff, hasDiffChanges } from './diff'
-import { RouteDef } from '../runtime/routes'
-import { autoShape } from '../runtime/autoShape'
-import { executeTuples } from './execute'
-import type { Schema } from '../build/schema'
+import type { CacheKey, Subscription } from './live'
 
 export interface ListenerOptions {
   connectionString: string
-  cache: TupleCache
-  routes: RouteDef[]
-  prisma: any
-  schema: Schema
-  onDiff: (keyStr: string, view: CachedView, diff: Record<string, TupleDiff>) => void
+  getByTable: (table: string) => Subscription[]
+  onInvalidate: (keyStr: string, key: CacheKey) => void
 }
 
 export class PgListener {
@@ -49,7 +41,7 @@ export class PgListener {
     }
   }
 
-  private async handleNotification(channel: string, payload: string): Promise<void> {
+  private handleNotification(channel: string, payload: string): void {
     let parsed: { table: string; operation: string; row: Record<string, any> }
     try {
       parsed = JSON.parse(payload)
@@ -59,32 +51,27 @@ export class PgListener {
     }
 
     const table = parsed.table.toLowerCase()
-    const affected = this.opts.cache.getByTable(table)
+    const affected = this.opts.getByTable(table)
 
-    for (const cached of affected) {
-      // Row-level filtering: skip views whose bound params don't match
-      if (!this.matchesRowFilter(cached, table, parsed.row)) {
+    for (const sub of affected) {
+      if (!this.matchesRowFilter(sub, table, parsed.row)) {
         continue
       }
 
-      try {
-        await this.revalidate(cached)
-      } catch (err) {
-        console.error(`PgListener: revalidation failed for ${cached.keyStr}:`, err)
-      }
+      this.opts.onInvalidate(sub.keyStr, sub.key)
     }
   }
 
-  // Check if a notification's row values match a cached view's bound params.
-  // If the view has a clause for this table with a param/constant filter on a column,
-  // and the notification row has a value for that same column, they must match.
-  // If the notification doesn't include the column, we conservatively revalidate.
+  // Check if a notification's row values match a subscription's bound params.
+  // If the subscription has a clause for this table with a param/constant filter,
+  // and the notification row has a value for that column, they must match.
+  // If the notification doesn't include the column, we conservatively invalidate.
   private matchesRowFilter(
-    cached: CachedView,
+    sub: Subscription,
     table: string,
     row: Record<string, any>
   ): boolean {
-    for (const binding of cached.resolvedBindings) {
+    for (const binding of sub.resolvedBindings) {
       if (binding.table.toLowerCase() !== table) continue
 
       for (const [column, boundValue] of Object.entries(binding.filters)) {
@@ -94,46 +81,6 @@ export class PgListener {
       }
     }
     return true
-  }
-
-  private async revalidate(cached: CachedView): Promise<void> {
-    const route = this.opts.routes.find(r => r.pattern === cached.key.pattern)
-    if (!route) return
-
-    // Re-execute the query plan
-    const { tuples: newTuples, rawRows: newRawRows } = await executeTuples(route, cached.key.params, this.opts.prisma)
-
-    // Diff against cached tuples per step alias
-    const diff: Record<string, TupleDiff> = {}
-    let hasChanges = false
-
-    for (const step of route.queryPlan!.steps) {
-      const oldRows = cached.tuples[step.alias] || []
-      const newRows = newTuples[step.alias] || []
-      const stepDiff = diffTuples(oldRows, newRows)
-      diff[step.alias] = stepDiff
-      if (hasDiffChanges(stepDiff)) {
-        hasChanges = true
-      }
-    }
-
-    if (!hasChanges) return
-
-    // Auto-shape the new data
-    const newShaped = autoShape(route.nestingTree!, newRawRows, newTuples)
-
-    // Update the cache
-    this.opts.cache.set(
-      cached.key,
-      cached.tables,
-      newTuples,
-      newRawRows,
-      newShaped,
-      cached.resolvedBindings
-    )
-
-    // Notify subscribers
-    this.opts.onDiff(cached.keyStr, this.opts.cache.get(cached.key)!, diff)
   }
 
   async stop(): Promise<void> {

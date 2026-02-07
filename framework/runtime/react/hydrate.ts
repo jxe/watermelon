@@ -4,19 +4,28 @@
 // without full page reloads.
 
 import { hydrateRoot } from 'react-dom/client'
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useLiveData } from './useLiveData'
 import { useRouter } from './useRouter'
 import { initRouter } from './router'
 import { loadPageModule } from './pageModules'
 import { bindMutations } from '../mutations'
 import { autoShape } from '../autoShape'
+import { liveUpdates } from './liveUpdates'
 
 // Root component: renders the current page with live-updating data.
 // When the router navigates, useRouter() triggers a re-render with the
-// new page component and data. useLiveData subscribes to WS updates.
+// new page component and data. useLiveData registers for SSE invalidation.
 function App() {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta, pageModule } = useRouter()
+  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta, pageModule, search } = useRouter()
+
+  // Connect SSE with current URL (main page + frame query params).
+  // Reconnects on navigation (pattern or search changes).
+  useEffect(() => {
+    const url = window.location.pathname + (search || '')
+    liveUpdates.connect(url)
+    return () => liveUpdates.disconnect()
+  }, [pattern, search])
 
   if (!pageModule) return null
 

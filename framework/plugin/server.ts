@@ -1,5 +1,5 @@
 // Hono HTTP server: wires matchRoute → executeTuples → autoShape → JSON + streaming SSR.
-// Optionally integrates tuple cache, mutation endpoints, and PgListener.
+// Optionally integrates LiveServer (SSE), mutation endpoints, and PgListener.
 
 import * as fs from 'fs'
 import * as pathMod from 'path'
@@ -13,10 +13,8 @@ import type { Schema } from '../build/schema'
 import { compileRoutes, executeTuples } from './execute'
 import { renderRoute } from './react/render'
 import { resolvePageModule, type ModuleLoader } from './react/pages'
-import { TupleCache, ResolvedClauseBindings } from './cache'
+import { LiveServer } from './live'
 import { PgListener } from './listener'
-import { EggplantWsServer } from './ws'
-import { TupleDiff } from './diff'
 
 export interface ServerOptions {
   routes: RouteDef[]
@@ -24,74 +22,43 @@ export interface ServerOptions {
   prisma: any
   pagesDir?: string
   pool?: Pool                   // raw pg pool for mutations + listener
-  cache?: TupleCache            // tuple cache instance
   connectionString?: string     // for PgListener's dedicated connection
   clientScript?: string         // path to Vite-built client bundle (e.g. "/client.js")
   clientStylesheet?: string     // path to Vite-built CSS file (e.g. "/client.css")
   staticDir?: string            // directory to serve static files from
   loadModule?: ModuleLoader     // Vite's ssrLoadModule (for dev mode)
   devMode?: boolean             // inject Vite dev scripts into HTML shell
+  enableLive?: boolean          // enable SSE live updates (requires connectionString)
 }
 
 export interface ServerResult {
   app: Hono
   listener?: PgListener
-  wsServer?: EggplantWsServer
-  cache?: TupleCache
+  liveServer?: LiveServer
 }
 
 export function createServer(opts: ServerOptions): ServerResult {
-  const { routes, schema, prisma, pagesDir, pool, cache, connectionString, clientScript, clientStylesheet, staticDir, loadModule, devMode } = opts
+  const { routes, schema, prisma, pagesDir, pool, connectionString, clientScript, clientStylesheet, staticDir, loadModule, devMode, enableLive } = opts
 
   // Compile query plans at startup
   compileRoutes(routes, schema)
 
   const app = new Hono()
 
-  const wsServer = cache ? new EggplantWsServer() : undefined
-  const result: ServerResult = { app, cache, wsServer }
+  const liveServer = enableLive ? new LiveServer(routes) : undefined
+  const result: ServerResult = { app, liveServer }
 
-  // Build resolved bindings for a route + params (for row-level cache filtering)
-  function buildResolvedBindings(
-    route: RouteDef,
-    params: Record<string, string>
-  ): ResolvedClauseBindings[] {
-    return route.data.parsed.clauses.map(clause => {
-      const filters: Record<string, any> = {}
-      for (const binding of clause.bindings) {
-        if (binding.kind === 'param' && binding.name in params) {
-          filters[binding.column] = params[binding.name]
-        } else if (binding.kind === 'constant') {
-          filters[binding.column] = binding.constantValue
-        }
-      }
-      return { table: clause.table, alias: clause.alias, filters }
-    })
-  }
-
-  // Execute a route with optional cache integration.
-  // Returns tuples, rawRows, and shaped data (for SSR rendering + client hydration).
+  // Execute a route: always fresh (no cache).
   interface ExecuteResult {
     data: any
     tuples: Record<string, Record<string, any>[]>
     rawRows: Record<string, Record<string, any>[]>
   }
 
-  async function executeWithCache(
+  async function executeRoute(
     route: RouteDef,
     params: Record<string, string>
   ): Promise<ExecuteResult> {
-    if (cache) {
-      const key = { pattern: route.pattern, params }
-      const cached = cache.get(key)
-      if (cached) return { data: cached.shapedData, tuples: cached.tuples, rawRows: cached.rawRows }
-
-      const { tuples, rawRows } = await executeTuples(route, params, prisma)
-      const data = autoShape(route.nestingTree!, rawRows, tuples)
-      const resolvedBindings = buildResolvedBindings(route, params)
-      cache.set(key, route.data.parsed.tables, tuples, rawRows, data, resolvedBindings)
-      return { data, tuples, rawRows }
-    }
     const { tuples, rawRows } = await executeTuples(route, params, prisma)
     const data = autoShape(route.nestingTree!, rawRows, tuples)
     return { data, tuples, rawRows }
@@ -100,8 +67,6 @@ export function createServer(opts: ServerOptions): ServerResult {
   // ── Auto-register mutation POST endpoints ─────────────────────────
 
   if (pagesDir && pool) {
-    // For each route, check if its page module exports mutations.
-    // We do this eagerly at startup so endpoints are ready.
     const registerMutations = async () => {
       for (const route of routes) {
         try {
@@ -129,6 +94,14 @@ export function createServer(opts: ServerOptions): ServerResult {
     registerMutations()
   }
 
+  // ── SSE live updates: /live ─────────────────────────────────────────
+
+  if (liveServer) {
+    app.get('/live', (c) => {
+      return liveServer.handleRequest(c)
+    })
+  }
+
   // ── JSON API: /api/* ──────────────────────────────────────────────
 
   app.get('/api/*', async (c) => {
@@ -141,7 +114,7 @@ export function createServer(opts: ServerOptions): ServerResult {
     if (!pagesDir) {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
-    const result = await executeWithCache(match.route, match.params)
+    const result = await executeRoute(match.route, match.params)
     return c.json({
       data: result.data,
       tuples: result.tuples,
@@ -194,7 +167,7 @@ export function createServer(opts: ServerOptions): ServerResult {
       return c.json({ error: 'No pages directory configured' }, 500)
     }
 
-    const result = await executeWithCache(match.route, match.params)
+    const result = await executeRoute(match.route, match.params)
 
     // If client wants JSON, return it directly
     const accept = c.req.header('Accept') || ''
@@ -255,8 +228,7 @@ export function createServer(opts: ServerOptions): ServerResult {
 
   // ── PgListener setup ──────────────────────────────────────────────
 
-  if (cache && connectionString) {
-    // Collect all tables from all routes
+  if (liveServer && connectionString) {
     const allTables = new Set<string>()
     for (const route of routes) {
       for (const table of route.data.parsed.tables) {
@@ -266,12 +238,9 @@ export function createServer(opts: ServerOptions): ServerResult {
 
     const listener = new PgListener({
       connectionString,
-      cache,
-      routes,
-      prisma,
-      schema,
-      onDiff: (keyStr, view, diff) => {
-        wsServer?.broadcastDiff(keyStr, view, diff)
+      getByTable: (table) => liveServer.getByTable(table),
+      onInvalidate: (keyStr, key) => {
+        liveServer.broadcastInvalidation(keyStr, key)
       },
     })
 

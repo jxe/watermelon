@@ -204,7 +204,7 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
     return () => { cancelled = true }
   }, [resolvedSrc])
 
-  // Subscribe to TupleStore changes and WS updates
+  // Subscribe to TupleStore changes and SSE invalidation
   useEffect(() => {
     if (!state) return
 
@@ -215,21 +215,28 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
       setState(prev => prev ? { ...prev, data: store.getSnapshot() } : prev)
     })
 
-    let unsubWs: (() => void) | undefined
+    // Register for SSE invalidation — refetch when told to
+    let unsubLive: (() => void) | undefined
 
     async function setupSubscription() {
-      const { wsManager } = await import('./wsManager')
-      unsubWs = wsManager.subscribe(
-        pattern,
-        params,
-        (patch: any) => store.applyServerPatch(patch)
-      )
+      const { liveUpdates } = await import('./liveUpdates')
+      const resolved = pattern.replace(/:(\w+)/g, (_: string, name: string) => params[name] ?? `:${name}`)
+      unsubLive = liveUpdates.registerHandler(pattern, params, async () => {
+        try {
+          const res = await fetch('/api' + resolved)
+          if (!res.ok) return
+          const json = await res.json()
+          store.applyServerPatch({ tuples: json.tuples, rawRows: json.rawRows })
+        } catch {
+          // Will retry on next invalidation
+        }
+      })
     }
 
     setupSubscription()
     return () => {
       unsubStore()
-      unsubWs?.()
+      unsubLive?.()
     }
   }, [resolvedSrc, state?.store])
 

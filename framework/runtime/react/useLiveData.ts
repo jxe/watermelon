@@ -1,8 +1,8 @@
-// Client hook: manages a TupleStore, subscribes to WS for server patches,
+// Client hook: manages a TupleStore, registers for SSE invalidation,
 // and provides live-updating shaped data via useSyncExternalStore.
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { wsManager } from './wsManager'
+import { liveUpdates } from './liveUpdates'
 import { TupleStore } from './tupleStore'
 import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 
@@ -35,10 +35,22 @@ export function useLiveData(opts: LiveDataOptions): LiveDataResult {
     storeRef.current!.reinitialize({ tuples, rawRows, nestingTree, clauseMeta })
   }, [pattern, paramsKey])
 
-  // Subscribe to WS for server patches
+  // Register for SSE invalidation — refetch /api/* when told to
   useEffect(() => {
-    return wsManager.subscribe(pattern, params, (patch) => {
-      storeRef.current!.applyServerPatch(patch)
+    const resolved = pattern.replace(/:(\w+)/g, (_, name) => params[name] ?? `:${name}`)
+
+    return liveUpdates.registerHandler(pattern, params, async () => {
+      try {
+        const res = await fetch('/api' + resolved)
+        if (!res.ok) return
+        const json = await res.json()
+        storeRef.current!.applyServerPatch({
+          tuples: json.tuples,
+          rawRows: json.rawRows,
+        })
+      } catch {
+        // Refetch failed — will retry on next invalidation
+      }
     })
   }, [pattern, paramsKey])
 

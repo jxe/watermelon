@@ -10,7 +10,6 @@ import react from '@vitejs/plugin-react'
 import { parseSchema } from '../build/schema'
 import { generateAllTypes } from '../build/codegen'
 import { createServer } from './server'
-import { TupleCache } from './cache'
 import type { RouteDef } from '../runtime/routes'
 
 export interface EggplantOptions {
@@ -129,19 +128,17 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         }
       }
 
-      const cache = new TupleCache()
-
-      const { app, wsServer } = createServer({
+      const { app } = createServer({
         routes: routeDefs,
         schema,
         prisma,
         pagesDir: routesDir,
         pool,
-        cache,
         connectionString: process.env.DATABASE_URL,
         clientScript: `/@id/${VIRTUAL_CLIENT_ID}`,
         loadModule: (id) => server.ssrLoadModule(id),
         devMode: true,
+        enableLive: !!process.env.DATABASE_URL,
       })
 
       // Use Hono as middleware in Vite's dev server
@@ -176,21 +173,26 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
             res.setHeader(key, value)
           })
 
-          const body = await response.text()
-          res.end(body)
+          // SSE and other streaming responses: pipe the body through
+          if (response.body) {
+            const reader = response.body.getReader()
+            const pump = async () => {
+              while (true) {
+                const { done, value } = await reader.read()
+                if (done) { res.end(); break }
+                res.write(value)
+              }
+            }
+            pump().catch(() => res.end())
+            // Clean up if client disconnects
+            res.on('close', () => reader.cancel())
+          } else {
+            res.end()
+          }
         } catch {
           next()
         }
       })
-
-      // Handle WebSocket upgrades
-      if (wsServer) {
-        server.httpServer?.on('upgrade', (req: any, socket: any, head: any) => {
-          if (req.url?.startsWith('/ws')) {
-            wsServer.handleUpgrade(req, socket, head)
-          }
-        })
-      }
 
       // Watch for route/schema changes and re-run codegen
       server.watcher.add([routesPath, schemaPath])
