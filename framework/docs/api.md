@@ -67,7 +67,7 @@ import { Frame } from 'eggplant/react'
 - **`defaultSrc`** --- fallback URL when `src` is absent and no query param matches `name`
 - **`fallback`** --- React node shown while loading (Suspense boundary during SSR, loading state on client)
 
-**SSR behavior:** Resolves the sub-route server-side, runs its query pipeline, and streams the result inside a `<Suspense>` boundary. Enforces `belongsInFrame` constraints, circular reference detection, and a max nesting depth of 5.
+**SSR behavior:** Resolves the sub-route server-side, runs its query pipeline, and streams the result inside a `<Suspense>` boundary.
 
 **Client behavior:** Fetches data from `/api<src>`, loads the page module, creates a local TupleStore (isolated optimistic updates), binds mutations, and subscribes to SSE live updates. Automatically updates when query params change.
 
@@ -79,10 +79,10 @@ Client-side navigation link. Renders a standard `<a>` tag but intercepts clicks 
 import { Link } from 'eggplant/react'
 
 <Link href="/channel/ch-1">Go to channel</Link>
-<Link href="?main=/user/u-1">View user in frame</Link>
+<Link href="?modal=/user/u-1">View user in frame</Link>
 ```
 
-Accepts all standard `<a>` attributes. Modifier clicks (cmd/ctrl/shift/alt) and external links fall through to the browser. Plain `<a>` tags also work --- the router has a global click interceptor --- but `Link` provides a cleaner API.
+Accepts all standard `<a>` attributes. Modifier clicks (cmd/ctrl/shift/alt) and external links fall through to the browser. Plain `<a>` tags also work --- the router has a global click interceptor.
 
 ### `navigate(href, opts?)`
 
@@ -93,7 +93,7 @@ function navigate(href: string, opts?: { replace?: boolean }): Promise<void>
 Client-side navigation. Two modes:
 
 - **Path href** (e.g. `'/channel/ch-1'`) --- full client-side navigation: fetches data from `/api/*`, loads the page module, runs `autoShape`, updates router state, scrolls to top.
-- **Query-only href** (e.g. `'?main=/user/u-1'`) --- updates frame query params without refetching data. Empty values delete the param (`'?main='` removes `main`).
+- **Query-only href** (e.g. `'?modal=/user/u-1'`) --- updates frame query params without refetching data. Empty values delete the param (`'?modal='` removes `modal`).
 
 Falls back to a full page load if the route isn't in the route table or the fetch fails.
 
