@@ -2,7 +2,9 @@
 
 > A declarative web framework where one file defines your routes, your queries, and your data shape — then everything else happens automatically.
 
-This repo is a **sample app** (a Slack-like messaging tool) built to demo the Eggplant framework, which lives in the [`framework/`](./framework) folder. The app itself is just a few files — the framework does the heavy lifting.
+This repo is a **sample app** (a Slack-like messaging tool) built to demo the Eggplant framework, which lives in the [`framework/`](./framework) folder.
+
+**This is a proof of concept.** Eggplant explores one question: what if your framework derived everything — joins, nesting, types, endpoints, live updates, optimistic UI — from a single declarative file? If you're interested in taking this further and turning it into a real thing, let me know.
 
 ## What is this?
 
@@ -10,11 +12,19 @@ Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
 1. 📐 **A Prisma schema** — your data model, the single source of truth
 2. 📝 **A `routes.ts` file** — every route and its datalog-style query, all in one place
-3. ⚛️ **Page components** in `routes/` — React components that receive auto-shaped nested data as props
+3. ⚛️ **Page components** in `routes/` — React components that receive auto-shaped nested data as props and also export mutations
 
-The framework handles _everything_ in between: parsing the datalog, compiling to Prisma queries, executing joins in topological order, nesting flat rows into hierarchical JSON, rendering via streaming SSR, and pushing live updates over SSE.
+The framework handles parsing the datalog, compiling to Prisma queries, executing joins in topological order, nesting flat rows into hierarchical JSON, rendering via streaming SSR, and pushing live updates over SSE.
 
 ## Core Features
+
+- 🔮 **Datalog views** — one `routes.ts` file declares every route and its data needs in a concise query syntax
+- ⚡ **Automatic live updates** — mutations trigger pg_notify → SSE → client refetch → re-render, zero config
+- 🧬 **Isomorphic mutations** — same declaration works server-side and client-side, with automatic optimistic updates
+- 📡 **Dead-simple `/live` endpoint** — one SSE connection per client, derived from the current URL; the server figures out what to invalidate
+- 🖼 **Frames** — composable route embedding with `<Frame>`, streams during SSR
+- 🌊 **Streaming SSR** — React 19 `renderToPipeableStream` sends the shell immediately, Frames fill in progressively
+- 🏷️ **Full type generation** — `RouteProps`, typed `mutate()`, route patterns — three exports cover everything your app code needs
 
 ### 🔮 Datalog Views in `routes.ts`
 
@@ -38,11 +48,11 @@ export default routes({
 
 - `$channelId` binds to the URL parameter
 - `?authorId` creates a join between `message` and `user`
-- The framework figures out execution order, runs the queries, and **auto-shapes** flat rows into nested JSON — your component gets `{ channel, message: [{ ..., author }] }` with zero boilerplate
+- The framework figures out execution order, runs the queries, and auto-shapes flat rows into nested JSON — your component gets `{ channel, message: [{ ..., author }] }` with zero boilerplate
 
 ### 🖼 Frames — Composable Route Embedding
 
-`<Frame>` embeds another route's fully-rendered output inline. No iframes. No client-side fetch. During SSR, each Frame is a Suspense boundary — the page shell streams immediately, and Frames fill in as their data resolves.
+`<Frame>` embeds another route's fully-rendered output inline. During SSR, each Frame is a Suspense boundary — the page shell streams immediately, and Frames fill in as their data resolves.
 
 Named Frames bind to URL query parameters, enabling multi-panel layouts where each panel's content is URL-controlled:
 
@@ -69,7 +79,7 @@ export default function Workspace({ workspace, channel, membership }) {
 }
 ```
 
-Links starting with `?` navigate frames without refetching page data. Routes can specify `belongsInFrame: 'frameName'` to restrict which named Frames they render in (and prevent standalone navigation). Frames can nest, have circular reference detection, and depth limits. They get live updates too.
+Links starting with `?` navigate frames without refetching page data. Routes can specify `belongsInFrame: 'frameName'` to restrict which named Frames they render in (and prevent standalone navigation). Frames get live updates, too.
 
 ### ⚡ Automatic Live Updates
 
@@ -102,6 +112,10 @@ export const mutations = {
 
 Call them directly from event handlers — no hooks needed. The framework auto-registers POST endpoints and handles optimistic updates.
 
+### 📡 The `/live` Endpoint
+
+Live updates use a single SSE connection per client. The browser opens `GET /live?url=/workspace/ws-1?main=/channel/ch-1` — just the current page URL including frame query params. The server parses the URL, matches it against the route table (including every frame's sub-route), and subscribes the client to the relevant tables. When a mutation fires `pg_notify`, the server checks which subscriptions match, and sends a tiny `invalidate` event. The client refetches `/api/*` for just the affected route.
+
 ### 🌊 Streaming SSR
 
 React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame components are Suspense boundaries that stream in as their queries complete. The user sees progressive content instead of a blank page.
@@ -118,10 +132,13 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │    channel.$channelId.tsx                                          │
 │    channel.$channelId.message.$messageId.tsx                       │
 │    user.$userId.tsx                                                │
-│  vite.config.ts       Vite config using the eggplant plugin       │
-│  lib/db.ts            Prisma client + pg Pool setup                │
-│  scripts/seed.ts      Database seed script                         │
-│  styles.css           Tailwind CSS entry                           │
+│  vite.config.ts       Vite config using the eggplant plugin        │
+│                                                                    │
+├─── Generated ──────────────────────────────────────────────────────┤
+│                                                                    │
+│  generated/                                                        │
+│    eggplant.types.ts  Auto-generated RouteProps, mutate, etc.      │
+│    prisma/            Prisma generated client                      │
 │                                                                    │
 ├─── Framework ──────────────────────────────────────────────────────┤
 │                                                                    │
@@ -156,12 +173,6 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │        Shell.tsx      HTML document shell                          │
 │        pages.ts       Route pattern → page component resolver      │
 │                                                                    │
-├─── Generated ──────────────────────────────────────────────────────┤
-│                                                                    │
-│  generated/                                                        │
-│    eggplant.types.ts  Auto-generated RouteProps, mutate, etc.      │
-│    prisma/            Prisma generated client                      │
-│                                                                    │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -195,17 +206,11 @@ routes.ts (datalog views) ──→ View Parser ──→ Query Planner ──�
 ## Quick Start
 
 ```bash
-npm install --ignore-scripts   # Node 23 needs --ignore-scripts for Prisma 7
-npm run dev                    # Vite dev server on :3000 (mock data without DATABASE_URL)
-```
-
-### With a real database
-
-```bash
+npm install
 # Set DATABASE_URL in .env, then:
 npm run db:migrate
 npm run db:seed
-npm run dev
+npm run dev         # Vite dev server on :3000
 ```
 
 ### Endpoints
@@ -239,3 +244,10 @@ Detailed documentation for each subsystem lives in [`framework/docs/`](./framewo
 - [Frames](./framework/docs/frames.md) — named frames, query param navigation, belongsInFrame routes, streaming
 - [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen
+- [API Reference](./framework/docs/api.md) — everything exported from `eggplant` and `eggplant/react`
+
+## Design Notes
+
+**The React layer is swappable.** The core of Eggplant — datalog parsing, query planning, auto-shape, mutations, live invalidation — is framework-agnostic. The `eggplant/react` layer (`Frame`, `TupleStore`, `useLiveData`, hydration) is one possible frontend. It could be replaced with Remix 3 route components, SolidJS, Vue, or anything that can consume JSON and subscribe to SSE events.
+
+**Prisma was convenient.** A better schema language (something more concise, with first-class support for the datalog semantics) would be a natural evolution.
