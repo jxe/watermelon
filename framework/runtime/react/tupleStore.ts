@@ -276,10 +276,15 @@ export class TupleStore {
       }
     }
 
-    // Augment with sibling store data for unresolved joins.
+    // Augment join-child aliases with sibling store data.
+    // Only non-root aliases (join children) are augmented — root aliases have their
+    // own server data and shouldn't borrow rows from unrelated views.
     // E.g., the workspace store has member (user) rows that the channel store
     // can borrow so autoShape resolves msg.author for first-time posters.
+    const rootAliases = new Set(this.nestingTree.roots.map(r => r.alias))
     for (const meta of this.clauseMeta) {
+      if (rootAliases.has(meta.alias)) continue
+
       const siblingRows = tupleStoreRegistry.getRowsForTable(meta.table, this)
       if (siblingRows.length === 0) continue
 
