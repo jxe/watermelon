@@ -86,7 +86,7 @@ export function initRouter(
     // Query-only href: update frame targets without data refetch
     if (href.startsWith('?')) {
       e.preventDefault()
-      navigateFrames(href)
+      navigate(href)
       return
     }
 
@@ -108,9 +108,20 @@ export function initRouter(
 }
 
 /**
- * Navigate to a new route (full data fetch).
+ * Navigate to a href.
+ *
+ * Query-only hrefs (starting with "?") update frame targets by merging
+ * params without refetching page data. An empty value removes the param.
+ *
+ * Path hrefs trigger a full client-side navigation with data fetch.
  */
 export async function navigate(href: string, opts?: NavigateOptions): Promise<void> {
+  // Query-only href: update frame targets without data refetch
+  if (href.startsWith('?')) {
+    navigateQueryParams(href, opts)
+    return
+  }
+
   const match = matchRoute(href, routeTable as any)
   if (!match) {
     // Unknown route — full page load
@@ -180,12 +191,16 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
   }
 }
 
+/** @deprecated Use navigate() instead */
+export const navigateFrames = (queryString: string, opts?: NavigateOptions) =>
+  navigate(queryString, opts)
+
 /**
- * Navigate frames only — updates query params without refetching page data.
+ * Update frame query params without refetching page data.
  * Merges new query params with existing ones.
  * An empty value removes the param.
  */
-export function navigateFrames(queryString: string, opts?: NavigateOptions): void {
+function navigateQueryParams(queryString: string, opts?: NavigateOptions): void {
   const current = new URLSearchParams(currentState.search)
   const incoming = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
 

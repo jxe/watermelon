@@ -1,3 +1,4 @@
+import { navigate } from 'eggplant/react'
 import type { RouteProps } from '../generated/eggplant.types'
 
 export default function UserProfile({ user, membership }: RouteProps['/user/:userId']) {
@@ -6,9 +7,7 @@ export default function UserProfile({ user, membership }: RouteProps['/user/:use
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          const a = document.createElement('a')
-          a.href = '?modal='
-          a.click()
+          navigate('?modal=')
         }
       }}
     >

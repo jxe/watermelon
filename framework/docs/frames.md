@@ -77,10 +77,11 @@ Multiple params can be set at once:
 ### Programmatic navigation
 
 ```typescript
-import { navigateFrames } from 'eggplant/react'
+import { navigate } from 'eggplant/react'
 
-navigateFrames('?main=/channel/ch-engineering')
-navigateFrames('?profile=', { replace: true })  // replace history entry
+navigate('?main=/channel/ch-engineering')      // query-only: merges params, no data refetch
+navigate('?modal=', { replace: true })          // empty value removes the param
+navigate('/workspace/ws1')                      // path: full client-side navigation
 ```
 
 ## `belongsInFrame` Routes

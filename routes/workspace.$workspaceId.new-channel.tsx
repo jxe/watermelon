@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { navigate } from 'eggplant/react'
 import { mutate, type RouteProps } from '../generated/eggplant.types'
 
 export const mutations = {
@@ -17,9 +18,7 @@ export default function NewChannel({ workspace }: RouteProps['/workspace/:worksp
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          const a = document.createElement('a')
-          a.href = '?modal='
-          a.click()
+          navigate('?modal=')
         }
       }}
     >
@@ -40,9 +39,7 @@ export default function NewChannel({ workspace }: RouteProps['/workspace/:worksp
               const trimmed = name.trim()
               if (!trimmed) return
               await mutations.createChannel({ name: trimmed })
-              const a = document.createElement('a')
-              a.href = '?modal='
-              a.click()
+              navigate('?modal=')
             }}
             className="space-y-4"
           >
