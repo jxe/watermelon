@@ -5,6 +5,7 @@
 import { autoShape } from '../autoShape'
 import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 import type { MutationDescriptor, MutationOp } from '../mutations'
+import { tupleStoreRegistry } from './tupleStoreRegistry'
 
 export interface OptimisticOp {
   tempId: string
@@ -36,7 +37,27 @@ export class TupleStore {
     this.rawRows = opts.rawRows
     this.nestingTree = opts.nestingTree
     this.clauseMeta = opts.clauseMeta
+    tupleStoreRegistry.register(this)
     this.derive()
+  }
+
+  // ── Lifecycle ───────────────────────────────────────────────────
+
+  dispose(): void {
+    tupleStoreRegistry.unregister(this)
+  }
+
+  // Return all rawRows for clauses matching the given table name.
+  // Used by the registry so sibling stores can borrow rows.
+  getRowsForTable(table: string): Record<string, any>[] {
+    const lower = table.toLowerCase()
+    const rows: Record<string, any>[] = []
+    for (const meta of this.clauseMeta) {
+      if (meta.table === lower && this.rawRows[meta.alias]) {
+        rows.push(...this.rawRows[meta.alias])
+      }
+    }
+    return rows
   }
 
   // ── useSyncExternalStore interface ────────────────────────────
@@ -251,6 +272,22 @@ export class TupleStore {
         const meta = this.findClauseMeta(op.table)
         if (meta) {
           mergedRawRows[op.alias] = mergedRawRows[op.alias].filter(r => r[meta.pkColumn] !== op.realPk)
+        }
+      }
+    }
+
+    // Augment with sibling store data for unresolved joins.
+    // E.g., the workspace store has member (user) rows that the channel store
+    // can borrow so autoShape resolves msg.author for first-time posters.
+    for (const meta of this.clauseMeta) {
+      const siblingRows = tupleStoreRegistry.getRowsForTable(meta.table, this)
+      if (siblingRows.length === 0) continue
+
+      if (!mergedRawRows[meta.alias]) mergedRawRows[meta.alias] = []
+      const existingPKs = new Set(mergedRawRows[meta.alias].map(r => r[meta.pkColumn]))
+      for (const row of siblingRows) {
+        if (row[meta.pkColumn] != null && !existingPKs.has(row[meta.pkColumn])) {
+          mergedRawRows[meta.alias].push(row)
         }
       }
     }

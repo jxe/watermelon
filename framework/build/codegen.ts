@@ -191,11 +191,15 @@ function routePatternToName(pattern: string): string {
     .filter(Boolean)
     .map(seg => {
       if (seg.startsWith(':')) {
-        return capitalize(seg.slice(1))
+        return pascalCase(seg.slice(1))
       }
-      return capitalize(seg)
+      return pascalCase(seg)
     })
     .join('')
+}
+
+function pascalCase(s: string): string {
+  return s.split('-').map(capitalize).join('')
 }
 
 function capitalize(s: string): string {

@@ -200,7 +200,14 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
     }
 
     load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      // Dispose the previous store when src changes or frame unmounts
+      setState(prev => {
+        prev?.store?.dispose?.()
+        return prev
+      })
+    }
   }, [resolvedSrc])
 
   // Subscribe to TupleStore changes and SSE invalidation

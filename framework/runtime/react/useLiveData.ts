@@ -34,6 +34,12 @@ export function useLiveData(opts: LiveDataOptions): LiveDataResult {
     storeRef.current!.reinitialize({ rawRows, nestingTree, clauseMeta })
   }, [pattern, paramsKey])
 
+  // Dispose the store on unmount
+  useEffect(() => {
+    const store = storeRef.current
+    return () => { store?.dispose() }
+  }, [])
+
   // Register for SSE invalidation — refetch /api/* when told to
   useEffect(() => {
     const resolved = pattern.replace(/:(\w+)/g, (_, name) => params[name] ?? `:${name}`)
