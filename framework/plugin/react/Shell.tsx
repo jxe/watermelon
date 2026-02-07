@@ -7,7 +7,6 @@ export interface RouteData {
   pattern: string
   params: Record<string, string>
   data: any              // shaped data for SSR rendering
-  tuples: Record<string, Record<string, any>[]>
   rawRows: Record<string, Record<string, any>[]>
   nestingTree: ClientNestingTree
   clauseMeta: ClauseMeta[]

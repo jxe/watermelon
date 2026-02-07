@@ -1,5 +1,5 @@
 // Client-side tuple store with optimistic update support.
-// Holds raw tuples + rawRows, runs autoShape locally,
+// Holds rawRows, runs autoShape locally,
 // and exposes a useSyncExternalStore-compatible interface.
 
 import { autoShape } from '../autoShape'
@@ -12,7 +12,6 @@ export interface OptimisticOp {
   table: string
   operation: 'create' | 'update' | 'delete'
   rawRow: Record<string, any>
-  tuple: Record<string, any>
   // Non-PK fields from the mutation data — used to match against server rows for reconciliation
   matchFields: Record<string, any>
   // For update/delete: the real PK value from `where`
@@ -22,7 +21,6 @@ export interface OptimisticOp {
 let optimisticCounter = 0
 
 export class TupleStore {
-  private tuples: Record<string, Record<string, any>[]>
   private rawRows: Record<string, Record<string, any>[]>
   private nestingTree: ClientNestingTree
   private clauseMeta: ClauseMeta[]
@@ -31,12 +29,10 @@ export class TupleStore {
   private listeners = new Set<() => void>()
 
   constructor(opts: {
-    tuples: Record<string, Record<string, any>[]>
     rawRows: Record<string, Record<string, any>[]>
     nestingTree: ClientNestingTree
     clauseMeta: ClauseMeta[]
   }) {
-    this.tuples = opts.tuples
     this.rawRows = opts.rawRows
     this.nestingTree = opts.nestingTree
     this.clauseMeta = opts.clauseMeta
@@ -57,11 +53,9 @@ export class TupleStore {
   // ── Server patch application ──────────────────────────────────
 
   applyServerPatch(patch: {
-    tuples: Record<string, Record<string, any>[]>
     rawRows: Record<string, Record<string, any>[]>
   }): void {
     // Replace base state with server data
-    this.tuples = patch.tuples
     this.rawRows = patch.rawRows
 
     // Reconcile optimistic ops — remove confirmed ones
@@ -103,12 +97,10 @@ export class TupleStore {
   // ── Reinitialize (e.g., on navigation) ────────────────────────
 
   reinitialize(opts: {
-    tuples: Record<string, Record<string, any>[]>
     rawRows: Record<string, Record<string, any>[]>
     nestingTree: ClientNestingTree
     clauseMeta: ClauseMeta[]
   }): void {
-    this.tuples = opts.tuples
     this.rawRows = opts.rawRows
     this.nestingTree = opts.nestingTree
     this.clauseMeta = opts.clauseMeta
@@ -176,12 +168,6 @@ export class TupleStore {
         }
       }
 
-      // Build tuple using variable bindings
-      const tuple: Record<string, any> = { _pk: tempId }
-      for (const { column, variableName } of meta.variableBindings) {
-        tuple[variableName] = rawRow[column]
-      }
-
       // matchFields: non-PK data fields (for reconciliation)
       const matchFields: Record<string, any> = {}
       for (const [key, val] of Object.entries(data)) {
@@ -192,7 +178,7 @@ export class TupleStore {
 
       return {
         tempId, alias: meta.alias, table: meta.table,
-        operation: 'create', rawRow, tuple, matchFields,
+        operation: 'create', rawRow, matchFields,
       }
     }
 
@@ -206,14 +192,6 @@ export class TupleStore {
         rawRow[key] = val
       }
 
-      // Build partial tuple using variable bindings
-      const tuple: Record<string, any> = {}
-      for (const { column, variableName } of meta.variableBindings) {
-        if (column in rawRow) {
-          tuple[variableName] = rawRow[column]
-        }
-      }
-
       const matchFields: Record<string, any> = {}
       for (const [key, val] of Object.entries(data)) {
         if (val !== null && val !== undefined) {
@@ -223,7 +201,7 @@ export class TupleStore {
 
       return {
         tempId, alias: meta.alias, table: meta.table,
-        operation: 'update', rawRow, tuple, matchFields, realPk,
+        operation: 'update', rawRow, matchFields, realPk,
       }
     }
 
@@ -233,7 +211,7 @@ export class TupleStore {
 
       return {
         tempId, alias: meta.alias, table: meta.table,
-        operation: 'delete', rawRow: {}, tuple: {}, matchFields: {}, realPk,
+        operation: 'delete', rawRow: {}, matchFields: {}, realPk,
       }
     }
 
@@ -241,35 +219,27 @@ export class TupleStore {
   }
 
   private derive(): void {
-    // Merge base tuples with optimistic ops
-    const mergedTuples: Record<string, Record<string, any>[]> = {}
+    // Merge base rawRows with optimistic ops
     const mergedRawRows: Record<string, Record<string, any>[]> = {}
 
     // Copy base state
-    for (const alias of Object.keys(this.tuples)) {
-      mergedTuples[alias] = [...this.tuples[alias]]
+    for (const alias of Object.keys(this.rawRows)) {
       mergedRawRows[alias] = [...this.rawRows[alias]]
     }
 
     // Apply optimistic ops
     for (const op of this.optimisticOps) {
-      if (!mergedTuples[op.alias]) {
-        mergedTuples[op.alias] = []
+      if (!mergedRawRows[op.alias]) {
         mergedRawRows[op.alias] = []
       }
 
       if (op.operation === 'create') {
-        mergedTuples[op.alias].push(op.tuple)
         mergedRawRows[op.alias].push(op.rawRow)
       }
 
       if (op.operation === 'update') {
         const meta = this.findClauseMeta(op.table)
         if (meta) {
-          const tupleIdx = mergedTuples[op.alias].findIndex(t => t._pk === op.realPk)
-          if (tupleIdx >= 0) {
-            mergedTuples[op.alias][tupleIdx] = { ...mergedTuples[op.alias][tupleIdx], ...op.tuple }
-          }
           const rawIdx = mergedRawRows[op.alias].findIndex(r => r[meta.pkColumn] === op.realPk)
           if (rawIdx >= 0) {
             mergedRawRows[op.alias][rawIdx] = { ...mergedRawRows[op.alias][rawIdx], ...op.rawRow }
@@ -280,14 +250,13 @@ export class TupleStore {
       if (op.operation === 'delete') {
         const meta = this.findClauseMeta(op.table)
         if (meta) {
-          mergedTuples[op.alias] = mergedTuples[op.alias].filter(t => t._pk !== op.realPk)
           mergedRawRows[op.alias] = mergedRawRows[op.alias].filter(r => r[meta.pkColumn] !== op.realPk)
         }
       }
     }
 
     // Run autoShape
-    this.snapshot = autoShape(this.nestingTree, mergedRawRows, mergedTuples)
+    this.snapshot = autoShape(this.nestingTree, mergedRawRows)
 
     // Notify subscribers
     for (const listener of this.listeners) {

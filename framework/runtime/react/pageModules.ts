@@ -9,7 +9,6 @@ declare global {
       pattern: string
       params: Record<string, string>
       data: any
-      tuples: Record<string, Record<string, any>[]>
       rawRows: Record<string, Record<string, any>[]>
       nestingTree: ClientNestingTree
       clauseMeta: ClauseMeta[]

@@ -15,7 +15,6 @@ export interface RouterState {
   pattern: string
   params: Record<string, string>
   data: any
-  tuples: Record<string, Record<string, any>[]>
   rawRows: Record<string, Record<string, any>[]>
   nestingTree: ClientNestingTree
   clauseMeta: ClauseMeta[]
@@ -31,7 +30,6 @@ let currentState: RouterState = {
   pattern: '',
   params: {},
   data: {},
-  tuples: {},
   rawRows: {},
   nestingTree: { roots: [] },
   clauseMeta: [],
@@ -159,13 +157,12 @@ export async function navigate(href: string, opts?: NavigateOptions): Promise<vo
     }
 
     // Compute auto-shaped data client-side
-    const data = autoShape(json.nestingTree, json.rawRows, json.tuples)
+    const data = autoShape(json.nestingTree, json.rawRows)
 
     currentState = {
       pattern: match.route.pattern,
       params: match.params,
       data,
-      tuples: json.tuples,
       rawRows: json.rawRows,
       nestingTree: json.nestingTree,
       clauseMeta: json.clauseMeta,
@@ -242,13 +239,12 @@ async function performNavigation(href: string, isPopState: boolean): Promise<voi
     const json = await res.json()
 
     // Compute auto-shaped data client-side
-    const data = autoShape(json.nestingTree, json.rawRows, json.tuples)
+    const data = autoShape(json.nestingTree, json.rawRows)
 
     currentState = {
       pattern: match.route.pattern,
       params: match.params,
       data,
-      tuples: json.tuples,
       rawRows: json.rawRows,
       nestingTree: json.nestingTree,
       clauseMeta: json.clauseMeta,

@@ -38,7 +38,6 @@ export interface QueryStep {
   pkColumn: string            // primary key column name, always selected
   where: WhereCondition[]
   select: SelectField[]       // which columns to fetch
-  variableBindings: { column: string; variableName: string }[]  // for tuple output
 }
 
 export interface WhereCondition {
@@ -103,7 +102,6 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
     const pkColumn = getPrimaryKey(model)
     const where: WhereCondition[] = []
     const select: SelectField[] = []
-    const variableBindings: { column: string; variableName: string }[] = []
 
     // Expand wildcard: add bare bindings for all scalar columns not already listed
     if (clause.wildcard) {
@@ -137,7 +135,6 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
         case 'variable':
           // Select this column
           select.push({ column: binding.column })
-          variableBindings.push({ column: binding.column, variableName: binding.name })
 
           // Check if this variable is a join condition (consumed from another clause)
           const joinDep = joins.find(j => j.toClause === alias && j.variable === binding.name)
@@ -152,14 +149,13 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
           break
 
         case 'bare':
-          // Select this column with auto-generated internal variable name
+          // Select this column
           select.push({ column: binding.column })
-          variableBindings.push({ column: binding.column, variableName: `${alias}_${binding.column}` })
           break
       }
     }
     
-    // Ensure PK is always selected (for tuple diffing)
+    // Ensure PK is always selected (for join matching and optimistic updates)
     if (!select.some(s => s.column === pkColumn)) {
       select.push({ column: pkColumn })
     }
@@ -171,7 +167,6 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
       pkColumn,
       where,
       select,
-      variableBindings,
     }
   })
   
@@ -179,7 +174,6 @@ export function buildQueryPlan(parsed: ParsedView, schema: Schema): QueryPlan {
 }
 
 export interface PlanResults {
-  tuples: Record<string, Record<string, any>[]>
   rawRows: Record<string, Record<string, any>[]>
 }
 
@@ -188,8 +182,6 @@ export async function executePlan(
   prisma: any,
   params: Record<string, any>
 ): Promise<PlanResults> {
-  const tuples: Record<string, Record<string, any>[]> = {}
-  // Keep raw (un-renamed) results for join resolution and auto-shape
   const rawRows: Record<string, Record<string, any>[]> = {}
 
   for (const step of plan.steps) {
@@ -208,7 +200,6 @@ export async function executePlan(
           break
 
         case 'join': {
-          // Use RAW results (original column names) for join resolution
           const depResults = rawRows[cond.fromStep!]
           if (!depResults || depResults.length === 0) {
             skipStep = true
@@ -223,7 +214,6 @@ export async function executePlan(
     }
 
     if (skipStep) {
-      tuples[step.alias] = []
       rawRows[step.alias] = []
       continue
     }
@@ -240,21 +230,8 @@ export async function executePlan(
     if (Object.keys(select).length > 0) queryArgs.select = select
 
     const rows = await prisma[step.prismaModel].findMany(queryArgs)
-
-    // Store raw results for join resolution by later steps and auto-shape
     rawRows[step.alias] = rows
-
-    // Rename columns to variable names for the tuple output
-    const renamed = rows.map((row: any) => {
-      const tuple: Record<string, any> = { _pk: row[step.pkColumn] }
-      for (const { column, variableName } of step.variableBindings) {
-        tuple[variableName] = row[column]
-      }
-      return tuple
-    })
-
-    tuples[step.alias] = renamed
   }
 
-  return { tuples, rawRows }
+  return { rawRows }
 }

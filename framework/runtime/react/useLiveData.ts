@@ -9,7 +9,6 @@ import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 export interface LiveDataOptions {
   pattern: string
   params: Record<string, string>
-  tuples: Record<string, Record<string, any>[]>
   rawRows: Record<string, Record<string, any>[]>
   nestingTree: ClientNestingTree
   clauseMeta: ClauseMeta[]
@@ -21,18 +20,18 @@ export interface LiveDataResult {
 }
 
 export function useLiveData(opts: LiveDataOptions): LiveDataResult {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = opts
+  const { pattern, params, rawRows, nestingTree, clauseMeta } = opts
   const paramsKey = JSON.stringify(params)
 
   // Create or reinitialize the TupleStore
   const storeRef = useRef<TupleStore | null>(null)
   if (!storeRef.current) {
-    storeRef.current = new TupleStore({ tuples, rawRows, nestingTree, clauseMeta })
+    storeRef.current = new TupleStore({ rawRows, nestingTree, clauseMeta })
   }
 
   // Reinitialize when route changes (navigation)
   useEffect(() => {
-    storeRef.current!.reinitialize({ tuples, rawRows, nestingTree, clauseMeta })
+    storeRef.current!.reinitialize({ rawRows, nestingTree, clauseMeta })
   }, [pattern, paramsKey])
 
   // Register for SSE invalidation — refetch /api/* when told to
@@ -45,7 +44,6 @@ export function useLiveData(opts: LiveDataOptions): LiveDataResult {
         if (!res.ok) return
         const json = await res.json()
         storeRef.current!.applyServerPatch({
-          tuples: json.tuples,
           rawRows: json.rawRows,
         })
       } catch {

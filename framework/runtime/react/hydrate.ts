@@ -17,7 +17,7 @@ import { liveUpdates } from './liveUpdates'
 // When the router navigates, useRouter() triggers a re-render with the
 // new page component and data. useLiveData registers for SSE invalidation.
 function App() {
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta, pageModule, search } = useRouter()
+  const { pattern, params, rawRows, nestingTree, clauseMeta, pageModule, search } = useRouter()
 
   // Connect SSE with current URL (main page + frame query params).
   // Reconnects on navigation (pattern or search changes).
@@ -31,7 +31,7 @@ function App() {
 
   const Page = pageModule.default
   const { data, tupleStore } = useLiveData({
-    pattern, params, tuples, rawRows, nestingTree, clauseMeta,
+    pattern, params, rawRows, nestingTree, clauseMeta,
   })
 
   // Bind mutations with tupleStore for optimistic updates
@@ -47,7 +47,7 @@ async function hydrate() {
   const vp = window.__EGGPLANT__
   if (!vp) return
 
-  const { pattern, params, tuples, rawRows, nestingTree, clauseMeta } = vp
+  const { pattern, params, rawRows, nestingTree, clauseMeta } = vp
   const routes = window.__EGGPLANT_ROUTES__ ?? []
 
   const pageModule = await loadPageModule(pattern)
@@ -57,14 +57,13 @@ async function hydrate() {
   }
 
   // Compute initial auto-shaped data client-side (matches what server rendered)
-  const data = autoShape(nestingTree, rawRows, tuples)
+  const data = autoShape(nestingTree, rawRows)
 
   // Initialize the client-side router with current route state
   initRouter(routes, {
     pattern,
     params,
     data,
-    tuples,
     rawRows,
     nestingTree,
     clauseMeta,

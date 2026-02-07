@@ -17,7 +17,6 @@ export interface RenderOptions {
   route: RouteDef
   params: Record<string, string>
   data: any              // already-executed shaped data (for SSR Page rendering)
-  tuples: Record<string, Record<string, any>[]>
   rawRows: Record<string, Record<string, any>[]>
   nestingTree: ClientNestingTree
   clauseMeta: ClauseMeta[]
@@ -43,7 +42,7 @@ export async function renderRoute(opts: RenderOptions): Promise<{
   stream: PassThrough
   statusCode: number
 }> {
-  const { route, params, data, tuples, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet, loadModule, devMode, searchParams } = opts
+  const { route, params, data, rawRows, nestingTree, clauseMeta, routes, prisma, schema, pagesDir, clientScript, clientStylesheet, loadModule, devMode, searchParams } = opts
 
   // Resolve the page module (component + shape)
   const pageModule = await resolvePageModule(route.pattern, pagesDir, route.page, loadModule)
@@ -60,12 +59,11 @@ export async function renderRoute(opts: RenderOptions): Promise<{
     searchParams,
   }
 
-  // Route data for client hydration (includes tuples for client-side autoShape + optimistic updates)
+  // Route data for client hydration (includes rawRows for client-side autoShape + optimistic updates)
   const routeData = {
     pattern: route.pattern,
     params,
     data,
-    tuples,
     rawRows,
     nestingTree,
     clauseMeta,

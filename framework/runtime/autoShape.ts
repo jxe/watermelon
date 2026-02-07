@@ -15,7 +15,8 @@ export interface ClientNestingNode {
   alias: string
   cardinality: 'one' | 'many'
   children: ClientNestingNode[]
-  joinVariable?: string
+  parentJoinColumn?: string  // column on the parent's rawRow (e.g., "authorId")
+  childJoinColumn?: string   // column on this node's rawRow (e.g., "id")
 }
 
 export interface ClientNestingTree {
@@ -37,7 +38,6 @@ export interface ClauseMeta {
   alias: string
   table: string        // lowercase table name
   pkColumn: string
-  variableBindings: { column: string; variableName: string }[]
   selectColumns: string[]
 }
 
@@ -74,18 +74,15 @@ export function inferCardinality(step: QueryStep): 'one' | 'many' {
 export function buildNestingTree(plan: QueryPlan): NestingTree {
   const joins = plan.joins
 
-  // Map from alias to its join parent alias (fromStep of the first join condition)
-  const parentMap = new Map<string, { parent: string; variable: string }>()
+  // Map from alias to its join parent alias and column names on each side
+  const parentMap = new Map<string, { parent: string; parentJoinColumn: string; childJoinColumn: string }>()
   for (const step of plan.steps) {
     const joinWhere = step.where.find(w => w.kind === 'join')
     if (joinWhere) {
-      // Find the JoinDep to get the variable name
-      const joinDep = joins.find(
-        j => j.toClause === step.alias && j.fromClause === joinWhere.fromStep
-      )
       parentMap.set(step.alias, {
         parent: joinWhere.fromStep!,
-        variable: joinDep?.variable ?? '',
+        parentJoinColumn: joinWhere.fromColumn!,   // column on the parent's rawRow
+        childJoinColumn: joinWhere.column,          // column on this step's rawRow
       })
     }
   }
@@ -102,12 +99,14 @@ export function buildNestingTree(plan: QueryPlan): NestingTree {
   // Create nodes for all steps
   const nodeMap = new Map<string, NestingNode>()
   for (const step of plan.steps) {
+    const parentInfo = parentMap.get(step.alias)
     nodeMap.set(step.alias, {
       alias: step.alias,
       step,
       cardinality: inferCardinality(step),
       children: [],
-      joinVariable: parentMap.get(step.alias)?.variable,
+      parentJoinColumn: parentInfo?.parentJoinColumn,
+      childJoinColumn: parentInfo?.childJoinColumn,
     })
   }
 
@@ -132,22 +131,19 @@ export function buildNestingTree(plan: QueryPlan): NestingTree {
 }
 
 /**
- * Transform flat per-clause tuples into nested JSON using the nesting tree.
+ * Transform flat per-clause raw rows into nested JSON using the nesting tree.
  *
  * rawRows: original Prisma results per step alias (column names from DB)
- * tuples: variable-renamed tuples per step alias (for join variable matching)
  */
 export function autoShape(
   tree: ClientNestingTree,
   rawRows: Record<string, Record<string, any>[]>,
-  tuples: Record<string, Record<string, any>[]>
 ): Record<string, any> {
   const result: Record<string, any> = {}
 
   for (const root of tree.roots) {
     const rows = rawRows[root.alias] || []
-    const tRows = tuples[root.alias] || []
-    const nested = nestRows(root, rows, tRows, rawRows, tuples)
+    const nested = nestRows(root, rows, rawRows)
 
     if (root.cardinality === 'one') {
       result[root.alias] = nested[0] ?? null
@@ -166,34 +162,28 @@ export function autoShape(
 function nestRows(
   node: ClientNestingNode,
   rawRowsForNode: Record<string, any>[],
-  tuplesForNode: Record<string, any>[],
   allRawRows: Record<string, Record<string, any>[]>,
-  allTuples: Record<string, Record<string, any>[]>
 ): Record<string, any>[] {
-  return rawRowsForNode.map((rawRow, i) => {
-    const tupleRow = tuplesForNode[i]
+  return rawRowsForNode.map((rawRow) => {
     // Start with all columns from the raw row (column names from the DB)
     const obj: Record<string, any> = { ...rawRow }
 
     // Nest children
     for (const child of node.children) {
       const childRawRows = allRawRows[child.alias] || []
-      const childTupleRows = allTuples[child.alias] || []
 
-      // Filter child rows to those matching this parent row via the join variable
-      const matchingIndices: number[] = []
-      if (child.joinVariable && tupleRow) {
-        const parentVal = tupleRow[child.joinVariable]
-        for (let j = 0; j < childTupleRows.length; j++) {
-          if (childTupleRows[j][child.joinVariable] === parentVal) {
-            matchingIndices.push(j)
+      // Filter child rows to those matching this parent row via join columns
+      const matchingRaw: Record<string, any>[] = []
+      if (child.parentJoinColumn && child.childJoinColumn) {
+        const parentVal = rawRow[child.parentJoinColumn]
+        for (let j = 0; j < childRawRows.length; j++) {
+          if (childRawRows[j][child.childJoinColumn] === parentVal) {
+            matchingRaw.push(childRawRows[j])
           }
         }
       }
 
-      const matchingRaw = matchingIndices.map(j => childRawRows[j])
-      const matchingTuples = matchingIndices.map(j => childTupleRows[j])
-      const nestedChildren = nestRows(child, matchingRaw, matchingTuples, allRawRows, allTuples)
+      const nestedChildren = nestRows(child, matchingRaw, allRawRows)
 
       if (child.cardinality === 'one') {
         obj[child.alias] = nestedChildren[0] ?? null
@@ -216,7 +206,8 @@ export function serializeNestingTree(tree: NestingTree): ClientNestingTree {
       alias: node.alias,
       cardinality: node.cardinality,
       children: node.children.map(serializeNode),
-      joinVariable: node.joinVariable,
+      parentJoinColumn: node.parentJoinColumn,
+      childJoinColumn: node.childJoinColumn,
     }
   }
   return { roots: tree.roots.map(serializeNode) }
@@ -231,10 +222,6 @@ export function buildClauseMeta(plan: QueryPlan): ClauseMeta[] {
     alias: step.alias,
     table: step.table.toLowerCase(),
     pkColumn: step.pkColumn,
-    variableBindings: step.variableBindings.map(vb => ({
-      column: vb.column,
-      variableName: vb.variableName,
-    })),
     selectColumns: step.select.map(s => s.column),
   }))
 }

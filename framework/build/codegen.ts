@@ -1,16 +1,14 @@
 // Generates TypeScript type definitions from the schema and parsed views.
-// For each route's view, generates a ViewTuples interface where:
-// - Each clause alias becomes a key
-// - Each bound variable becomes a typed field
-// - Types flow from the schema
+// For each route's view, generates AutoShape interfaces using column names
+// from the schema, plus a RouteProps map for typed page components.
 
 import * as fs from 'fs'
 import * as path from 'path'
 import { ParsedView } from './viewParser'
-import { Schema, parseSchema, prismaTypeToTS, SchemaModel, getPrimaryKey } from './schema'
+import { Schema, parseSchema, prismaTypeToTS, SchemaModel } from './schema'
 import { RouteDef } from '../runtime/routes'
 import { buildQueryPlan } from './queryPlanner'
-import { buildNestingTree, inferCardinality, NestingNode } from '../runtime/autoShape'
+import { buildNestingTree, NestingNode } from '../runtime/autoShape'
 
 function findModel(schema: Schema, name: string): SchemaModel | undefined {
   const lower = name.toLowerCase()
@@ -23,53 +21,6 @@ function findModel(schema: Schema, name: string): SchemaModel | undefined {
 export interface RouteDataDef {
   routePattern: string
   data: ParsedView
-}
-
-export function generateTupleTypes(route: RouteDataDef, schema: Schema): string {
-  const lines: string[] = []
-  const routeName = routePatternToName(route.routePattern)
-
-  for (const clause of route.data.clauses) {
-    const model = findModel(schema, clause.table)
-    if (!model) {
-      lines.push(`// WARNING: unknown model "${clause.table}" in clause "${clause.alias}"`)
-      continue
-    }
-
-    const typeName = `${routeName}_${capitalize(clause.alias)}Tuple`
-    lines.push(`export interface ${typeName} {`)
-
-    for (const binding of clause.bindings) {
-      if (binding.kind !== 'variable' && binding.kind !== 'bare') continue
-
-      const field = model.fields.get(binding.column)
-      if (!field) {
-        lines.push(`  // WARNING: unknown column "${binding.column}" on model "${clause.table}"`)
-        lines.push(`  ${binding.name}: any`)
-        continue
-      }
-
-      const tsType = field.isRelation ? 'string' : prismaTypeToTS(field.type)
-      const optional = field.isOptional ? ' | null' : ''
-      // Bare columns use auto-generated variable name matching queryPlanner
-      const fieldName = binding.kind === 'bare' ? `${clause.alias}_${binding.column}` : binding.name
-      lines.push(`  ${fieldName}: ${tsType}${optional}`)
-    }
-
-    lines.push(`}`)
-    lines.push('')
-  }
-
-  const tuplesTypeName = `${routeName}Tuples`
-  lines.push(`export interface ${tuplesTypeName} {`)
-  for (const clause of route.data.clauses) {
-    const tupleType = `${routeName}_${capitalize(clause.alias)}Tuple`
-    lines.push(`  ${clause.alias}: ${tupleType}[]`)
-  }
-  lines.push(`}`)
-  lines.push('')
-
-  return lines.join('\n')
 }
 
 export function generateAutoShapeTypes(route: RouteDataDef, schema: Schema): string {
@@ -176,17 +127,7 @@ export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: 
     '',
   ]
 
-  const bodies = routes.map(r => generateTupleTypes(r, schema))
   const autoShapeBodies = routes.map(r => generateAutoShapeTypes(r, schema))
-
-  const routeMap: string[] = []
-  routeMap.push('export interface RouteViews {')
-  for (const route of routes) {
-    const name = routePatternToName(route.routePattern)
-    routeMap.push(`  '${route.routePattern}': ${name}Tuples`)
-  }
-  routeMap.push('}')
-  routeMap.push('')
 
   const autoShapeMap: string[] = []
   autoShapeMap.push('export interface RouteProps {')
@@ -196,7 +137,7 @@ export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: 
   }
   autoShapeMap.push('}')
 
-  return lines.join('\n') + '\n' + bodies.join('\n') + '\n' + autoShapeBodies.join('\n') + '\n' + routeMap.join('\n') + '\n' + autoShapeMap.join('\n') + '\n'
+  return lines.join('\n') + '\n' + autoShapeBodies.join('\n') + '\n' + autoShapeMap.join('\n') + '\n'
 }
 
 // Generate types from a routes module + schema file, write to output path.

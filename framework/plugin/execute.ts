@@ -16,7 +16,7 @@ export function compileRoutes(routes: RouteDef[], schema: Schema): void {
   }
 }
 
-// Execute a matched route's queries, return plan results with tuples and rawRows.
+// Execute a matched route's queries, return plan results with rawRows.
 export async function executeTuples(
   route: RouteDef,
   params: Record<string, string>,
@@ -34,9 +34,9 @@ export async function executeRoute(
   params: Record<string, string>,
   prisma: any
 ): Promise<any> {
-  const { tuples, rawRows } = await executeTuples(route, params, prisma)
+  const { rawRows } = await executeTuples(route, params, prisma)
   if (!route.nestingTree) {
     throw new Error(`Route ${route.pattern} not compiled — call compileRoutes first`)
   }
-  return autoShape(route.nestingTree, rawRows, tuples)
+  return autoShape(route.nestingTree, rawRows)
 }

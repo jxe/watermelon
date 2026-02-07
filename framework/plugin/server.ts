@@ -51,7 +51,6 @@ export function createServer(opts: ServerOptions): ServerResult {
   // Execute a route: always fresh (no cache).
   interface ExecuteResult {
     data: any
-    tuples: Record<string, Record<string, any>[]>
     rawRows: Record<string, Record<string, any>[]>
   }
 
@@ -59,9 +58,9 @@ export function createServer(opts: ServerOptions): ServerResult {
     route: RouteDef,
     params: Record<string, string>
   ): Promise<ExecuteResult> {
-    const { tuples, rawRows } = await executeTuples(route, params, prisma)
-    const data = autoShape(route.nestingTree!, rawRows, tuples)
-    return { data, tuples, rawRows }
+    const { rawRows } = await executeTuples(route, params, prisma)
+    const data = autoShape(route.nestingTree!, rawRows)
+    return { data, rawRows }
   }
 
   // ── Auto-register mutation POST endpoints ─────────────────────────
@@ -117,7 +116,6 @@ export function createServer(opts: ServerOptions): ServerResult {
     const result = await executeRoute(match.route, match.params)
     return c.json({
       data: result.data,
-      tuples: result.tuples,
       rawRows: result.rawRows,
       nestingTree: match.route.clientNestingTree,
       clauseMeta: match.route.clauseMeta,
@@ -174,7 +172,6 @@ export function createServer(opts: ServerOptions): ServerResult {
     if (accept.includes('application/json')) {
       return c.json({
         data: result.data,
-        tuples: result.tuples,
         rawRows: result.rawRows,
         nestingTree: match.route.clientNestingTree,
         clauseMeta: match.route.clauseMeta,
@@ -187,7 +184,6 @@ export function createServer(opts: ServerOptions): ServerResult {
         route: match.route,
         params: match.params,
         data: result.data,
-        tuples: result.tuples,
         rawRows: result.rawRows,
         nestingTree: match.route.clientNestingTree!,
         clauseMeta: match.route.clauseMeta!,

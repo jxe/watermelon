@@ -120,8 +120,8 @@ function FrameInner({ src, ctx, frameName }: { src: string; ctx: FrameContextVal
 }
 
 /**
- * Client-side Frame: fetches tuples from /api/*, loads the page module,
- * creates a local TupleStore, subscribes to WS updates, and renders.
+ * Client-side Frame: fetches data from /api/*, loads the page module,
+ * creates a local TupleStore, subscribes to SSE updates, and renders.
  */
 function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
   // Subscribe to router state so we re-render when query params change
@@ -180,7 +180,6 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
 
       // Create a local TupleStore for this frame
       const store = new TupleStore({
-        tuples: json.tuples,
         rawRows: json.rawRows,
         nestingTree: json.nestingTree,
         clauseMeta: json.clauseMeta,
@@ -226,7 +225,7 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
           const res = await fetch('/api' + resolved)
           if (!res.ok) return
           const json = await res.json()
-          store.applyServerPatch({ tuples: json.tuples, rawRows: json.rawRows })
+          store.applyServerPatch({ rawRows: json.rawRows })
         } catch {
           // Will retry on next invalidation
         }
