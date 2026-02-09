@@ -143,15 +143,3 @@ function useLiveData(opts: {
 ### Client Entry
 
 The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__WATERMELON_PAGES__` map and hydration script are injected by the plugin --- no manual client entry file is needed.
-
-## Live Update Flow
-
-After hydration, pages automatically receive updates:
-
-1. Server mutation triggers `pg_notify`
-2. PgListener receives notification, row-level filters against subscriptions
-3. LiveServer sends SSE `invalidate` event to matching clients
-4. Client refetches `/api/*`, `TupleStore` applies the server patch, reconciles optimistic ops, runs `autoShape`
-5. Component re-renders with confirmed data
-
-For the mutation caller, the update is **optimistic** --- the UI updates instantly before step 1, and the server confirmation silently replaces the optimistic data. For other clients, the update arrives via SSE-triggered refetch. No manual refetch or polling needed.
