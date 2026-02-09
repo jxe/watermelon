@@ -1,20 +1,18 @@
-# Watermelon 🍉
-
-> A declarative web framework where one file (`routes.ts`) defines your routes, your queries, and your data shape. Everything is derived — joins, nesting, types, endpoints, live updates, optimistic UI — from that single declarative file.
+# Watermelon.js 🍉
 
 This repo is a **sample app** (a Slack-like messaging tool) built to demo the Watermelon framework, which lives in the [`framework/`](./framework) folder as a vite plugin and runtime.
 
-**This is a proof of concept.**  I won't be developing it. If you're interested in turning it into a real thing, let me know.
+> **This is a proof of concept.**  I won't be developing it. If you're interested in turning it into a real thing, let me know.
 
 ## What is this?
 
 Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
-1. 📐 **A Prisma schema** — your data model, the single source of truth
-2. 📝 **A `routes.ts` file** — every route and its datalog-style query, all in one place
-3. ⚛️ **Page components** in `routes/` — React components that receive auto-shaped nested data as props and also export mutations
+1. 📐 **A Prisma schema** — your data model.
+2. 📝 **A `routes.ts` file** — every route and its datalog-style query which produces props, types, endpoints, live updates, and optimistic UI.
+3. ⚛️ **Page components** in `routes/` — React components that receive the relevant data as props, and also export typed mutations.
 
-The framework handles parsing the datalog, compiling to Prisma queries, executing joins in topological order, nesting flat rows into hierarchical JSON, rendering via streaming SSR, and pushing live updates over SSE.
+The framework handles parsing the datalog, compiling to Prisma queries, rendering via streaming SSR, and pushing live updates over SSE.
 
 ## Core Features
 
@@ -176,33 +174,6 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-## How It All Fits Together
-
-```
-schema.prisma ──→ Schema Parser ──→ type info + PK detection
-                                         │
-routes.ts (datalog views) ──→ View Parser ──→ Query Planner ──→ Prisma findMany
-                                         │                          │
-                                   generated types              rawRows
-                                         │                          │
-                                   routes/*.tsx              autoShape (nesting)
-                                   (typed props)                    │
-                                         │                    nested JSON data
-                                         │                          │
-                              mutations export        renderToPipeableStream (SSR)
-                                         │
-                              auto POST endpoints     pg_notify → PgListener
-                                                                    │
-                              Vite plugin injects       LiveServer (SSE)
-                              client hydration                      │
-                                         │                 invalidation event
-                                         ▼                          │
-                              TupleStore (client)  ◄── refetch /api/*
-                              + optimistic layer
-                                         │
-                              autoShape (client-side) → re-render
-```
-
 ## Quick Start
 
 ```bash
@@ -221,16 +192,6 @@ Every route is accessible multiple ways:
 - **JSON API** — `GET /api/workspace/ws-1` → shaped JSON data
 - **Mutations** — `POST /api/channel/ch-1/sendMessage` → auto-registered from page exports
 
-## Tech Stack
-
-- **TypeScript** — strict mode, JSX
-- **React 19** — `renderToPipeableStream`, `use()`, Suspense
-- **Prisma 7** — schema + client with `@prisma/adapter-pg`
-- **Vite** — dev server + client bundle, watermelon as a plugin
-- **Hono** — HTTP server, used as Vite middleware
-- **pg** — raw Pool for pg_notify, Client for LISTEN
-- **SSE** — Server-Sent Events for live update invalidation
-- **Tailwind CSS 4** — styling
 
 ## Docs
 
@@ -246,8 +207,9 @@ Detailed documentation for each subsystem lives in [`framework/docs/`](./framewo
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen
 - [API Reference](./framework/docs/api.md) — everything exported from `watermelon` and `watermelon/react`
 
+
 ## Design Notes
 
-**The React layer is swappable.** The core of Watermelon — datalog parsing, query planning, auto-shape, mutations, live invalidation — is framework-agnostic. The `watermelon/react` layer (`Frame`, `TupleStore`, `useLiveData`, hydration) is one possible frontend. It could be replaced with Remix 3 route components, SolidJS, Vue, or anything that can consume JSON and subscribe to SSE events.
+**The React layer is swappable.** The `watermelon/react` layer (`Frame`, `TupleStore`, `useLiveData`, hydration) is one possible frontend. It could be replaced with Remix 3 route components, SolidJS, Vue, or anything that can consume JSON and subscribe to SSE events.
 
-**Prisma was convenient.** A better schema language (something more concise, with first-class support for the datalog semantics) would be a natural evolution.
+**Prisma was convenient.** A better schema language--something more concise, with first-class support for the datalog semantics--would be a natural evolution.
