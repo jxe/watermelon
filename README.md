@@ -1,10 +1,10 @@
 # Eggplant 🍆
 
-> A declarative web framework where one file defines your routes, your queries, and your data shape — then everything else happens automatically.
+> A declarative web framework where one file (`routes.ts`) defines your routes, your queries, and your data shape. Everything is derived — joins, nesting, types, endpoints, live updates, optimistic UI — from that single declarative file.
 
-This repo is a **sample app** (a Slack-like messaging tool) built to demo the Eggplant framework, which lives in the [`framework/`](./framework) folder.
+This repo is a **sample app** (a Slack-like messaging tool) built to demo the Eggplant framework, which lives in the [`framework/`](./framework) folder as a vite plugin and runtime.
 
-**This is a proof of concept.** Eggplant explores one question: what if your framework derived everything — joins, nesting, types, endpoints, live updates, optimistic UI — from a single declarative file? If you're interested in taking this further and turning it into a real thing, let me know.
+**This is a proof of concept.**  I won't be developing it. If you're interested in turning it into a real thing, let me know.
 
 ## What is this?
 
