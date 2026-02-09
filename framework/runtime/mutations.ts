@@ -183,7 +183,7 @@ export async function executeMutation<TInput>(
 
   const row = extractRowValues(descriptor.operation, prismaArgs)
 
-  const channel = `eggplant_${descriptor.table.toLowerCase()}`
+  const channel = `watermelon_${descriptor.table.toLowerCase()}`
   const payload = JSON.stringify({
     table: descriptor.table.toLowerCase(),
     operation: descriptor.operation,

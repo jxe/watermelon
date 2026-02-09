@@ -1,4 +1,4 @@
-import { routes } from 'eggplant'
+import { routes } from 'watermelon'
 
 export default routes({
   '/': {

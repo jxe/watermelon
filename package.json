@@ -1,10 +1,10 @@
 {
-  "name": "eggplant",
+  "name": "watermelon",
   "version": "1.0.0",
   "description": "A declarative web framework: datalog views + auto-shaped data + streaming SSR",
   "scripts": {
     "dev": "vite",
-    "generate": "npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts",
+    "generate": "npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/watermelon.types.ts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "npx tsx scripts/seed.ts",
     "test": "npx tsx framework/test/test.ts"

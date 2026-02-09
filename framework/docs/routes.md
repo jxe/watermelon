@@ -5,7 +5,7 @@
 Routes are defined using the `routes()` function, which takes a map of URL patterns to route entries:
 
 ```typescript
-import { routes } from 'eggplant'
+import { routes } from 'watermelon'
 
 export default routes({
   '/workspace/:workspaceId': {

@@ -1,6 +1,6 @@
 # Live Updates
 
-Eggplant provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, SSE invalidation, and client-side refetch.
+Watermelon provides automatic live updates --- when data changes in the database, all connected clients see the update without refreshing. This works through a pipeline of change notification, SSE invalidation, and client-side refetch.
 
 ## Architecture Overview
 
@@ -8,10 +8,10 @@ Eggplant provides automatic live updates --- when data changes in the database, 
 Mutation (client-side: optimistic update applied instantly)
     |
     v
-POST to server --> Prisma call + pg_notify('eggplant_<table>', row_data)
+POST to server --> Prisma call + pg_notify('watermelon_<table>', row_data)
     |
     v
-PgListener (LISTEN on eggplant_* channels)
+PgListener (LISTEN on watermelon_* channels)
     |
     v
 Row-level filtering (skip unrelated subscriptions)
@@ -48,8 +48,8 @@ The server does not cache query results or diff data --- it simply tells clients
 A dedicated Postgres connection that listens for change notifications:
 
 ```sql
-LISTEN eggplant_message;
-LISTEN eggplant_channel;
+LISTEN watermelon_message;
+LISTEN watermelon_channel;
 -- etc for each table referenced by routes
 ```
 
@@ -82,7 +82,7 @@ If the notification doesn't include the filtered column, the subscription is con
 
 On page load, the client:
 
-1. Reads `window.__EGGPLANT__` (pattern, params, rawRows, nestingTree, clauseMeta)
+1. Reads `window.__WATERMELON__` (pattern, params, rawRows, nestingTree, clauseMeta)
 2. Dynamically imports the page module
 3. Runs `autoShape(nestingTree, rawRows)` client-side to verify it matches server output
 4. Initializes the router with route data
@@ -131,18 +131,18 @@ Client-side Frames create their own TupleStore and register their own refetch ha
 
 ### Server Setup
 
-Live updates are configured automatically by the Eggplant Vite plugin. When `DATABASE_URL` is set in your environment, the plugin sets up the pg pool, PgListener, and LiveServer internally. No manual setup is needed.
+Live updates are configured automatically by the Watermelon Vite plugin. When `DATABASE_URL` is set in your environment, the plugin sets up the pg pool, PgListener, and LiveServer internally. No manual setup is needed.
 
 ### Client Setup
 
-The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__EGGPLANT_PAGES__` map and hydration script are injected by the plugin --- no manual `client.ts` is needed.
+The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__WATERMELON_PAGES__` map and hydration script are injected by the plugin --- no manual `client.ts` is needed.
 
 ## Data Flow Example
 
 1. User A views `/channel/ch-1` --- SSR renders the page, client hydrates and opens SSE connection
 2. User B sends a message in `ch-1` --- `mutations.sendMessage()` optimistically inserts a row, then POSTs to server
 3. User B sees the message **instantly** (optimistic update)
-4. Server executes `prisma.message.create()` and `pg_notify('eggplant_message', { channelId: 'ch-1', ... })`
+4. Server executes `prisma.message.create()` and `pg_notify('watermelon_message', { channelId: 'ch-1', ... })`
 5. PgListener receives notification, finds subscriptions for `/channel/ch-1`
 6. LiveServer sends `event: invalidate` to User A and User B via SSE
 7. Both clients refetch `/api/channel/ch-1`, receive fresh rawRows

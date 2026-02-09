@@ -109,11 +109,11 @@ export function generateAutoShapeTypes(route: RouteDataDef, schema: Schema): str
 
 export interface GenerateOptions {
   prismaImportPath?: string   // e.g. './prisma/client' — relative from output file
-  frameworkImportPath?: string // e.g. 'eggplant/mutations' — module specifier
+  frameworkImportPath?: string // e.g. 'watermelon/mutations' — module specifier
 }
 
 export function generateAllTypes(routes: RouteDataDef[], schema: Schema, opts?: GenerateOptions): string {
-  const frameworkImport = opts?.frameworkImportPath ?? 'eggplant/mutations'
+  const frameworkImport = opts?.frameworkImportPath ?? 'watermelon/mutations'
   const prismaImport = opts?.prismaImportPath ?? './prisma/client'
 
   const lines: string[] = [

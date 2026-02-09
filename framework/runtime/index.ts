@@ -1,5 +1,5 @@
-// Eggplant runtime — the public API surface that user code imports.
-//   import { routes } from 'eggplant'
+// Watermelon runtime — the public API surface that user code imports.
+//   import { routes } from 'watermelon'
 
 import { parseView } from '../build/viewParser'
 import type { RouteEntry, RouteDef } from './routes'

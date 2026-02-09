@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { mutate, type RouteProps } from '../generated/eggplant.types'
+import { mutate, type RouteProps } from '../generated/watermelon.types'
 
 export const mutations = {
   createUser: mutate('user', 'create',

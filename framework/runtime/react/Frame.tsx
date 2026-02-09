@@ -160,7 +160,7 @@ function ClientFrame({ src, name, defaultSrc, fallback }: FrameProps) {
         import('./tupleStore'),
       ])
 
-      const routes = window.__EGGPLANT_ROUTES__ ?? []
+      const routes = window.__WATERMELON_ROUTES__ ?? []
       const m = match(resolvedSrc!, routes as any)
       if (!m || cancelled) return
 

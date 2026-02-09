@@ -1,13 +1,13 @@
 # Frames
 
-Frames are Eggplant's mechanism for composable route embedding. The `<Frame>` component embeds another route's rendered output inline --- no iframes, no client-side fetching. During SSR, the sub-route's full pipeline runs server-side: view execution, shaping, and rendering.
+Frames are Watermelon's mechanism for composable route embedding. The `<Frame>` component embeds another route's rendered output inline --- no iframes, no client-side fetching. During SSR, the sub-route's full pipeline runs server-side: view execution, shaping, and rendering.
 
 ## Basic Usage
 
 A Frame can be given an explicit `src`, or a `name` that maps it to a URL query parameter:
 
 ```tsx
-import { Frame } from 'eggplant/react'
+import { Frame } from 'watermelon/react'
 
 export default function Workspace({ workspace, channel, membership }) {
   return (
@@ -77,7 +77,7 @@ Multiple params can be set at once:
 ### Programmatic navigation
 
 ```typescript
-import { navigate } from 'eggplant/react'
+import { navigate } from 'watermelon/react'
 
 navigate('?main=/channel/ch-engineering')      // query-only: merges params, no data refetch
 navigate('?modal=', { replace: true })          // empty value removes the param
@@ -277,8 +277,8 @@ export default routes({
 
 ```tsx
 // routes/workspace.$workspaceId.tsx
-import { Frame } from 'eggplant/react'
-import type { RouteProps } from '../generated/eggplant.types'
+import { Frame } from 'watermelon/react'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return (

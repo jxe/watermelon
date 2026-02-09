@@ -1,6 +1,6 @@
-# Eggplant Documentation
+# Watermelon Documentation
 
-Eggplant is a declarative web framework where a single file defines routes and data views --- the framework automatically nests flat relational rows into hierarchical JSON via auto-shape, then renders them as streaming SSR React pages with automatic live updates.
+Watermelon is a declarative web framework where a single file defines routes and data views --- the framework automatically nests flat relational rows into hierarchical JSON via auto-shape, then renders them as streaming SSR React pages with automatic live updates.
 
 Instead of writing REST endpoints, loaders, or GraphQL resolvers, you write:
 
@@ -28,18 +28,18 @@ npm run dev
 
 ## Vite Plugin Setup
 
-The server is handled automatically by the Eggplant Vite plugin. There is no need to create a server manually --- the plugin configures the Hono HTTP server, SSE live server, and PgListener internally.
+The server is handled automatically by the Watermelon Vite plugin. There is no need to create a server manually --- the plugin configures the Hono HTTP server, SSE live server, and PgListener internally.
 
-Configure your `vite.config.ts` to use the Eggplant plugin:
+Configure your `vite.config.ts` to use the Watermelon plugin:
 
 ```typescript
 // vite.config.ts
 import { defineConfig } from 'vite'
-import eggplant from './framework/plugin'
+import watermelon from './framework/plugin'
 
 export default defineConfig({
   plugins: [
-    eggplant({
+    watermelon({
       routes: './routes.ts',
       schema: './schema.prisma',
       routesDir: './routes',
@@ -73,7 +73,7 @@ Every route is accessible multiple ways:
 
 ```
 framework/
-  runtime/                - User-importable code (aliased as eggplant, eggplant/react, eggplant/mutations)
+  runtime/                - User-importable code (aliased as watermelon, watermelon/react, watermelon/mutations)
     autoShape.ts          - Automatic nesting of flat rows into hierarchical JSON
     mutations.ts          - mutate() declaration helper and executeMutation() runtime
     routes.ts             - Browser-safe route matching (no Node.js deps)
@@ -104,8 +104,8 @@ routes.ts                 - Route definitions (with belongsInFrame support)
 schema.prisma             - Prisma schema (Workspace, Channel, User, Message, Membership)
 routes/                   - Page components for each route
 generated/
-  eggplant.types.ts       - Generated TypeScript types
-vite.config.ts            - Vite config using the eggplant Vite plugin
+  watermelon.types.ts       - Generated TypeScript types
+vite.config.ts            - Vite config using the watermelon Vite plugin
 lib/db.ts                 - Prisma client + pg Pool setup
 scripts/seed.ts           - Database seed script
 styles.css                - Styles

@@ -1,4 +1,4 @@
-import type { RouteProps } from '../generated/eggplant.types'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function MessageDetail({ channel, message }: RouteProps['/channel/:channelId/message/:messageId']) {
   const authorName = message?.author?.name ?? 'Unknown'

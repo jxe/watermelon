@@ -1,5 +1,5 @@
-// Eggplant React exports — client-side components and hooks.
-//   import { Frame, Link, useRouter, useLiveData } from 'eggplant/react'
+// Watermelon React exports — client-side components and hooks.
+//   import { Frame, Link, useRouter, useLiveData } from 'watermelon/react'
 
 export { Frame } from './Frame'
 export { FrameContext, MAX_FRAME_DEPTH } from './context'

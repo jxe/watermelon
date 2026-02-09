@@ -1,6 +1,6 @@
 # Streaming SSR
 
-Eggplant uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via SSE.
+Watermelon uses React 19's `renderToPipeableStream` for streaming server-side rendering. The HTML shell is sent immediately, and Suspense boundaries (including Frames) stream in as their data resolves. After hydration, pages receive live updates via SSE.
 
 ## Rendering Pipeline
 
@@ -37,7 +37,7 @@ Every page is wrapped in a `Shell` component that provides the HTML document str
       <!-- page content streams here -->
     </div>
     <script>
-      window.__EGGPLANT__ = {
+      window.__WATERMELON__ = {
         pattern: "/channel/:channelId",
         params: { channelId: "ch-1" },
         data: { /* shaped data */ }
@@ -50,7 +50,7 @@ Every page is wrapped in a `Shell` component that provides the HTML document str
 
 The shell:
 - Sends immediately via `onShellReady`, establishing the HTTP connection
-- Injects `window.__EGGPLANT__` with route metadata and shaped data for hydration
+- Injects `window.__WATERMELON__` with route metadata and shaped data for hydration
 - Includes the client bundle script for hydration and live updates
 
 ## Streaming with Suspense
@@ -90,7 +90,7 @@ The rendering pipeline handles errors at multiple levels:
 For cases where you need the complete HTML string (testing, static generation), use `renderRouteToString`:
 
 ```typescript
-import { renderRouteToString } from 'eggplant/react'
+import { renderRouteToString } from 'watermelon/react'
 
 const { html, statusCode } = await renderRouteToString({
   route, params, data, routes, prisma, schema, pagesDir,
@@ -104,7 +104,7 @@ This collects all streamed chunks and concatenates them into a single string.
 
 After the server-rendered HTML loads, the client:
 
-1. **Read context** --- `window.__EGGPLANT__` provides pattern, params, rawRows, nestingTree, and clauseMeta
+1. **Read context** --- `window.__WATERMELON__` provides pattern, params, rawRows, nestingTree, and clauseMeta
 2. **Load page module** --- dynamically imports the page component based on pattern
 3. **Verify shaping** --- runs `autoShape(nestingTree, rawRows)` client-side to confirm it matches server output
 4. **Hydrate** --- calls `hydrateRoot()` with an `App` component that creates a `TupleStore`
@@ -114,7 +114,7 @@ After the server-rendered HTML loads, the client:
 ```typescript
 // framework/runtime/react/hydrate.ts (simplified)
 async function hydrate() {
-  const { pattern, params, rawRows, nestingTree, clauseMeta } = window.__EGGPLANT__
+  const { pattern, params, rawRows, nestingTree, clauseMeta } = window.__WATERMELON__
 
   const pageModule = await loadPageModule(pattern)
   const data = autoShape(nestingTree, rawRows)
@@ -142,7 +142,7 @@ function useLiveData(opts: {
 
 ### Client Entry
 
-The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__EGGPLANT_PAGES__` map and hydration script are injected by the plugin --- no manual client entry file is needed.
+The Vite plugin automatically generates the client entry, registering page modules from `routes/` for dynamic import. The `window.__WATERMELON_PAGES__` map and hydration script are injected by the plugin --- no manual client entry file is needed.
 
 ## Live Update Flow
 

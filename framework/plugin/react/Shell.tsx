@@ -45,8 +45,8 @@ export function Shell({ children, routeData, clientScript, clientStylesheet, rou
         <div id="root">{children}</div>
         {(routeData || routes) && (
           <script dangerouslySetInnerHTML={{ __html:
-            (routeData ? `window.__EGGPLANT__=${JSON.stringify(routeData)};` : '') +
-            (routes ? `window.__EGGPLANT_ROUTES__=${JSON.stringify(routes)};` : '')
+            (routeData ? `window.__WATERMELON__=${JSON.stringify(routeData)};` : '') +
+            (routes ? `window.__WATERMELON_ROUTES__=${JSON.stringify(routes)};` : '')
           }} />
         )}
         {clientScript && (

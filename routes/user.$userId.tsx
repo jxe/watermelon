@@ -1,5 +1,5 @@
-import { navigate } from 'eggplant/react'
-import type { RouteProps } from '../generated/eggplant.types'
+import { navigate } from 'watermelon/react'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function UserProfile({ user, membership }: RouteProps['/user/:userId']) {
   return (

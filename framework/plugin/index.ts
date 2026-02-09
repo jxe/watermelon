@@ -1,7 +1,7 @@
-// Eggplant Vite plugin.
+// Watermelon Vite plugin.
 // Usage in vite.config.ts:
-//   import eggplant from './framework/plugin'
-//   export default defineConfig({ plugins: [eggplant({ routes: './routes.ts', schema: './schema.prisma', routesDir: './routes' })] })
+//   import watermelon from './framework/plugin'
+//   export default defineConfig({ plugins: [watermelon({ routes: './routes.ts', schema: './schema.prisma', routesDir: './routes' })] })
 
 import * as fs from 'fs'
 import * as path from 'path'
@@ -12,7 +12,7 @@ import { generateAllTypes } from '../build/codegen'
 import { createServer } from './server'
 import type { RouteDef } from '../runtime/routes'
 
-export interface EggplantOptions {
+export interface WatermelonOptions {
   /** Path to routes.ts (relative to project root) */
   routes: string
   /** Path to schema.prisma (relative to project root) */
@@ -25,26 +25,26 @@ export interface EggplantOptions {
   generatedDir?: string
 }
 
-const VIRTUAL_CLIENT_ID = 'virtual:eggplant-client'
+const VIRTUAL_CLIENT_ID = 'virtual:watermelon-client'
 const RESOLVED_VIRTUAL_CLIENT_ID = '\0' + VIRTUAL_CLIENT_ID
 
-export default function eggplant(opts: EggplantOptions): Plugin[] {
+export default function watermelon(opts: WatermelonOptions): Plugin[] {
   const generatedDir = opts.generatedDir ?? './generated'
   let root: string
   let routeDefs: RouteDef[]
 
-  const eggplantPlugin: Plugin = {
-    name: 'eggplant',
+  const watermelonPlugin: Plugin = {
+    name: 'watermelon',
     enforce: 'pre',
 
     config(_config, _env) {
       return {
         resolve: {
           alias: {
-            'eggplant/react': path.resolve(__dirname, '../runtime/react/index.ts'),
-            'eggplant/mutations': path.resolve(__dirname, '../runtime/mutations.ts'),
-            'eggplant/hydrate': path.resolve(__dirname, '../runtime/react/hydrate.ts'),
-            'eggplant': path.resolve(__dirname, '../runtime/index.ts'),
+            'watermelon/react': path.resolve(__dirname, '../runtime/react/index.ts'),
+            'watermelon/mutations': path.resolve(__dirname, '../runtime/mutations.ts'),
+            'watermelon/hydrate': path.resolve(__dirname, '../runtime/react/hydrate.ts'),
+            'watermelon': path.resolve(__dirname, '../runtime/index.ts'),
           },
         },
       }
@@ -59,7 +59,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
     load(id) {
       if (id === RESOLVED_VIRTUAL_CLIENT_ID) {
         // Generate the client entry module dynamically from route config
-        if (!routeDefs) return 'console.warn("eggplant: routes not loaded yet")'
+        if (!routeDefs) return 'console.warn("watermelon: routes not loaded yet")'
 
         const imports: string[] = []
         const entries: string[] = []
@@ -74,11 +74,11 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         return [
           `import './styles.css'`,
           ``,
-          `window.__EGGPLANT_PAGES__ = {`,
+          `window.__WATERMELON_PAGES__ = {`,
           entries.join(',\n'),
           `}`,
           ``,
-          `import('eggplant/hydrate')`,
+          `import('watermelon/hydrate')`,
         ].join('\n')
       }
     },
@@ -90,7 +90,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
       const schemaPath = path.resolve(root, opts.schema)
       const routesDir = path.resolve(root, opts.routesDir)
 
-      // Load routes via Vite (resolves 'eggplant' alias)
+      // Load routes via Vite (resolves 'watermelon' alias)
       const routesModule = await server.ssrLoadModule(routesPath)
       routeDefs = routesModule.default as RouteDef[]
 
@@ -99,7 +99,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
       const schema = parseSchema(schemaSource)
 
       // Run codegen with already-loaded routes (avoids raw import that can't resolve aliases)
-      const outputPath = path.resolve(root, generatedDir, 'eggplant.types.ts')
+      const outputPath = path.resolve(root, generatedDir, 'watermelon.types.ts')
       try {
         const routeDataDefs = routeDefs.map(r => ({
           routePattern: r.pattern,
@@ -111,7 +111,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
         fs.writeFileSync(outputPath, types, 'utf-8')
         console.log(`Generated ${outputPath}`)
       } catch (err) {
-        console.error('eggplant: codegen failed:', err)
+        console.error('watermelon: codegen failed:', err)
       }
 
       // Load db module
@@ -124,7 +124,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
           prisma = dbModule.prisma
           pool = dbModule.pool
         } catch (err) {
-          console.warn(`eggplant: could not load ${opts.db}, running without database:`, err)
+          console.warn(`watermelon: could not load ${opts.db}, running without database:`, err)
         }
       }
 
@@ -198,7 +198,7 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
       server.watcher.add([routesPath, schemaPath])
       server.watcher.on('change', async (file) => {
         if (file === routesPath || file === schemaPath) {
-          console.log('eggplant: routes or schema changed, regenerating types...')
+          console.log('watermelon: routes or schema changed, regenerating types...')
           try {
             // Invalidate and reload routes through Vite
             const mod = server.moduleGraph.getModuleById(routesPath)
@@ -215,14 +215,14 @@ export default function eggplant(opts: EggplantOptions): Plugin[] {
             fs.writeFileSync(outputPath, types, 'utf-8')
             console.log(`Regenerated ${outputPath}`)
           } catch (err) {
-            console.error('eggplant: codegen failed:', err)
+            console.error('watermelon: codegen failed:', err)
           }
         }
       })
     },
   }
 
-  return [react(), eggplantPlugin]
+  return [react(), watermelonPlugin]
 }
 
 function patternToFilename(pattern: string): string {

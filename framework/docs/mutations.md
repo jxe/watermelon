@@ -1,6 +1,6 @@
 # Mutations
 
-Mutations in Eggplant are **isomorphic** --- the same declaration works server-side (direct Prisma call + change notification) and client-side (POST to auto-registered endpoint). Mutations are co-located with page components and are directly callable functions.
+Mutations in Watermelon are **isomorphic** --- the same declaration works server-side (direct Prisma call + change notification) and client-side (POST to auto-registered endpoint). Mutations are co-located with page components and are directly callable functions.
 
 ## Declaring Mutations
 
@@ -8,7 +8,7 @@ Export a `mutations` object from your page file alongside the default component:
 
 ```typescript
 // routes/channel.$channelId.tsx
-import { mutate, type RouteProps } from '../generated/eggplant.types'
+import { mutate, type RouteProps } from '../generated/watermelon.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -40,7 +40,7 @@ mutate(table, operation, argsFn)
 The `mutate` export from your generated types file is pre-bound to your Prisma TypeMap:
 
 ```typescript
-import { mutate } from '../generated/eggplant.types'
+import { mutate } from '../generated/watermelon.types'
 
 // TypeScript enforces that the return value matches Prisma.MessageCreateArgs
 export const mutations = {
@@ -94,7 +94,7 @@ The endpoint:
 1. Deserializes the request body as the mutation's input type
 2. Calls `argsFn(params, input)` to build Prisma args
 3. Executes `prisma.message.create(args)`
-4. Sends `pg_notify('eggplant_message', payload)` with the affected row data
+4. Sends `pg_notify('watermelon_message', payload)` with the affected row data
 5. Returns the result as JSON
 
 ### Client-Side
@@ -128,7 +128,7 @@ See [Optimistic Updates](./optimistic-updates.md) for the full details on reconc
 
 After a mutation executes on the server:
 
-1. **pg_notify** sends a notification on `eggplant_<table>` with the affected row data
+1. **pg_notify** sends a notification on `watermelon_<table>` with the affected row data
 2. **PgListener** receives the notification and checks which cached views might be affected
 3. **LiveServer** sends SSE invalidation events to subscribed clients
 4. Clients refetch `/api/*` for the affected route
@@ -188,13 +188,13 @@ const handleSubmit = async (e: React.FormEvent) => {
 To get the typed `mutate` function, run codegen:
 
 ```bash
-npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts
+npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/watermelon.types.ts
 ```
 
 This generates:
 
 ```typescript
-import { createMutate } from 'eggplant/mutations'
+import { createMutate } from 'watermelon/mutations'
 import type { Prisma } from './prisma/client'
 
 export const mutate = createMutate<Prisma.TypeMap>()

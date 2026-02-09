@@ -1,6 +1,6 @@
 # Pages
 
-Page components are the UI layer of Eggplant. Each page module exports a **default component** that receives auto-shaped data as props, and an optional **mutations** object for data modification.
+Page components are the UI layer of Watermelon. Each page module exports a **default component** that receives auto-shaped data as props, and an optional **mutations** object for data modification.
 
 ## Auto-Shape
 
@@ -44,7 +44,7 @@ A page module only needs a default component:
 ```typescript
 // routes/workspace.$workspaceId.tsx
 import React from 'react'
-import type { RouteProps } from '../generated/eggplant.types'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return <div>...</div>
@@ -55,7 +55,7 @@ Any transforms like sorting can be done directly in the component:
 
 ```typescript
 // routes/channel.$channelId.tsx
-import { mutate, type RouteProps } from '../generated/eggplant.types'
+import { mutate, type RouteProps } from '../generated/watermelon.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -91,7 +91,7 @@ If you provide a `page` field in the route entry, that name is used instead of t
 Import the generated `RouteProps` interface to type auto-shaped data:
 
 ```typescript
-import type { RouteProps } from '../generated/eggplant.types'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
@@ -105,7 +105,7 @@ Page components can embed other routes inline using the `<Frame>` component. Thi
 Frames can be given an explicit `src`, or a `name` that binds them to a URL query parameter:
 
 ```tsx
-import { Frame } from 'eggplant/react'
+import { Frame } from 'watermelon/react'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) {
   return (
@@ -135,7 +135,7 @@ Named Frames read their src from the URL query string (e.g., `?main=/channel/ch-
 Pages can export mutations for data modification. Mutations are directly callable functions:
 
 ```typescript
-import { mutate } from '../generated/eggplant.types'
+import { mutate } from '../generated/watermelon.types'
 
 export const mutations = {
   sendMessage: mutate('message', 'create',
@@ -176,8 +176,8 @@ Given a workspace route that fetches data for `workspace`, `channel`, `membershi
 
 ```typescript
 // routes/workspace.$workspaceId.tsx
-import { Frame } from 'eggplant/react'
-import type { RouteProps } from '../generated/eggplant.types'
+import { Frame } from 'watermelon/react'
+import type { RouteProps } from '../generated/watermelon.types'
 
 // Auto-shape provides nested data:
 // {

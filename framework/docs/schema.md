@@ -1,13 +1,13 @@
 # Schema Integration
 
-Eggplant uses your Prisma schema as the source of truth for your data model. The framework parses the schema to understand models, fields, types, and relations --- then uses that information for query planning, type coercion, and code generation.
+Watermelon uses your Prisma schema as the source of truth for your data model. The framework parses the schema to understand models, fields, types, and relations --- then uses that information for query planning, type coercion, and code generation.
 
 ## Schema Parsing
 
 At startup, the Prisma schema file is parsed into a structured representation:
 
 ```typescript
-import { parseSchema } from 'eggplant'
+import { parseSchema } from 'watermelon'
 import * as fs from 'fs'
 
 const schemaSource = fs.readFileSync('schema.prisma', 'utf-8')
@@ -71,7 +71,7 @@ npx tsx framework/build/codegen.ts <routes-module> <schema-file> <output-file>
 For example:
 
 ```bash
-npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/eggplant.types.ts
+npx tsx framework/build/codegen.ts routes.ts schema.prisma generated/watermelon.types.ts
 ```
 
 ### Generated Types
@@ -106,7 +106,7 @@ export interface RouteProps {
 Import `RouteProps` in your page files to type component props:
 
 ```typescript
-import type { RouteProps } from '../generated/eggplant.types'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function Workspace({ workspace, channel, membership }: RouteProps['/workspace/:workspaceId']) { ... }
 ```
@@ -129,7 +129,7 @@ No manual type annotations needed beyond the `RouteProps` import.
 Codegen also generates a typed `mutate` function:
 
 ```typescript
-import { createMutate } from 'eggplant/mutations'
+import { createMutate } from 'watermelon/mutations'
 import type { Prisma } from '../generated/prisma/client'
 
 export const mutate = createMutate<Prisma.TypeMap>()
@@ -138,7 +138,7 @@ export const mutate = createMutate<Prisma.TypeMap>()
 This `mutate` function is bound to your app's Prisma types, giving you full type inference:
 
 ```typescript
-import { mutate } from '../generated/eggplant.types'
+import { mutate } from '../generated/watermelon.types'
 
 export const mutations = {
   // TypeScript knows this should return Prisma.MessageCreateArgs

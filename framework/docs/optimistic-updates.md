@@ -1,6 +1,6 @@
 # Optimistic Updates
 
-Mutations in Eggplant are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic row from your mutation descriptor and applies it to the local TupleStore immediately.
+Mutations in Watermelon are **optimistic by default**. When you call a mutation, the UI updates instantly --- before the server confirms the change. No extra code, no pending states, no manual cache updates. The framework derives an optimistic row from your mutation descriptor and applies it to the local TupleStore immediately.
 
 ## How It Works
 
@@ -122,7 +122,7 @@ The rollback removes the optimistic row, re-runs `autoShape`, and the UI reverts
 The server sends rawRows alongside shaped data during SSR:
 
 ```typescript
-window.__EGGPLANT__ = {
+window.__WATERMELON__ = {
   pattern: '/channel/:channelId',
   params: { channelId: 'ch-1' },
   data: { /* shaped data for SSR */ },

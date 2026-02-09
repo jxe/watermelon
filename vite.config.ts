@@ -1,11 +1,11 @@
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
-import eggplant from './framework/plugin'
+import watermelon from './framework/plugin'
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    eggplant({
+    watermelon({
       routes: './routes.ts',
       schema: './schema.prisma',
       routesDir: './routes',

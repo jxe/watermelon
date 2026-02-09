@@ -1,8 +1,8 @@
-# Eggplant 🍆
+# Watermelon 🍉
 
 > A declarative web framework where one file (`routes.ts`) defines your routes, your queries, and your data shape. Everything is derived — joins, nesting, types, endpoints, live updates, optimistic UI — from that single declarative file.
 
-This repo is a **sample app** (a Slack-like messaging tool) built to demo the Eggplant framework, which lives in the [`framework/`](./framework) folder as a vite plugin and runtime.
+This repo is a **sample app** (a Slack-like messaging tool) built to demo the Watermelon framework, which lives in the [`framework/`](./framework) folder as a vite plugin and runtime.
 
 **This is a proof of concept.**  I won't be developing it. If you're interested in turning it into a real thing, let me know.
 
@@ -31,7 +31,7 @@ The framework handles parsing the datalog, compiling to Prisma queries, executin
 One file defines every route and exactly what data it needs, using a datalog-inspired query syntax:
 
 ```typescript
-import { routes } from 'eggplant'
+import { routes } from 'watermelon'
 
 export default routes({
   '/channel/:channelId': {
@@ -57,7 +57,7 @@ export default routes({
 Named Frames bind to URL query parameters, enabling multi-panel layouts where each panel's content is URL-controlled:
 
 ```tsx
-import { Frame } from 'eggplant/react'
+import { Frame } from 'watermelon/react'
 
 export default function Workspace({ workspace, channel, membership }) {
   return (
@@ -132,18 +132,18 @@ React 19's `renderToPipeableStream` sends the HTML shell immediately. Frame comp
 │    channel.$channelId.tsx                                          │
 │    channel.$channelId.message.$messageId.tsx                       │
 │    user.$userId.tsx                                                │
-│  vite.config.ts       Vite config using the eggplant plugin        │
+│  vite.config.ts       Vite config using the watermelon plugin        │
 │                                                                    │
 ├─── Generated ──────────────────────────────────────────────────────┤
 │                                                                    │
 │  generated/                                                        │
-│    eggplant.types.ts  Auto-generated RouteProps, mutate, etc.      │
+│    watermelon.types.ts  Auto-generated RouteProps, mutate, etc.      │
 │    prisma/            Prisma generated client                      │
 │                                                                    │
 ├─── Framework ──────────────────────────────────────────────────────┤
 │                                                                    │
 │  framework/                                                        │
-│    runtime/           Importable as 'eggplant' and 'eggplant/react'│
+│    runtime/           Importable as 'watermelon' and 'watermelon/react'│
 │      autoShape.ts     Nests flat rows into hierarchical JSON       │
 │      mutations.ts     mutate() + optimistic update machinery       │
 │      routes.ts        Browser-safe route matching                  │
@@ -226,7 +226,7 @@ Every route is accessible multiple ways:
 - **TypeScript** — strict mode, JSX
 - **React 19** — `renderToPipeableStream`, `use()`, Suspense
 - **Prisma 7** — schema + client with `@prisma/adapter-pg`
-- **Vite** — dev server + client bundle, eggplant as a plugin
+- **Vite** — dev server + client bundle, watermelon as a plugin
 - **Hono** — HTTP server, used as Vite middleware
 - **pg** — raw Pool for pg_notify, Client for LISTEN
 - **SSE** — Server-Sent Events for live update invalidation
@@ -244,10 +244,10 @@ Detailed documentation for each subsystem lives in [`framework/docs/`](./framewo
 - [Frames](./framework/docs/frames.md) — named frames, query param navigation, belongsInFrame routes, streaming
 - [Streaming SSR](./framework/docs/ssr.md) — rendering pipeline, hydration, Shell
 - [Schema Integration](./framework/docs/schema.md) — Prisma parsing, type generation, codegen
-- [API Reference](./framework/docs/api.md) — everything exported from `eggplant` and `eggplant/react`
+- [API Reference](./framework/docs/api.md) — everything exported from `watermelon` and `watermelon/react`
 
 ## Design Notes
 
-**The React layer is swappable.** The core of Eggplant — datalog parsing, query planning, auto-shape, mutations, live invalidation — is framework-agnostic. The `eggplant/react` layer (`Frame`, `TupleStore`, `useLiveData`, hydration) is one possible frontend. It could be replaced with Remix 3 route components, SolidJS, Vue, or anything that can consume JSON and subscribe to SSE events.
+**The React layer is swappable.** The core of Watermelon — datalog parsing, query planning, auto-shape, mutations, live invalidation — is framework-agnostic. The `watermelon/react` layer (`Frame`, `TupleStore`, `useLiveData`, hydration) is one possible frontend. It could be replaced with Remix 3 route components, SolidJS, Vue, or anything that can consume JSON and subscribe to SSE events.
 
 **Prisma was convenient.** A better schema language (something more concise, with first-class support for the datalog semantics) would be a natural evolution.

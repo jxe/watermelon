@@ -1,6 +1,6 @@
 // Postgres LISTEN + invalidation with row-level filtering.
 //
-// Listens on eggplant_<table> channels. When a notification arrives,
+// Listens on watermelon_<table> channels. When a notification arrives,
 // checks which subscriptions reference that table, filters by row-level
 // param/constant bindings, and calls onInvalidate for matching subscriptions.
 
@@ -33,7 +33,7 @@ export class PgListener {
     })
 
     for (const table of tables) {
-      const channel = `eggplant_${table.toLowerCase()}`
+      const channel = `watermelon_${table.toLowerCase()}`
       if (!this.channels.has(channel)) {
         await this.client.query(`LISTEN ${JSON.stringify(channel)}`)
         this.channels.add(channel)

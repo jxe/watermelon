@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Frame } from 'eggplant/react'
-import { mutate, type RouteProps } from '../generated/eggplant.types'
+import { Frame } from 'watermelon/react'
+import { mutate, type RouteProps } from '../generated/watermelon.types'
 
 export const mutations = {
   joinWorkspace: mutate('membership', 'create',

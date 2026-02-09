@@ -1,10 +1,10 @@
-import type { RouteProps } from '../generated/eggplant.types'
+import type { RouteProps } from '../generated/watermelon.types'
 
 export default function Home({ workspace }: RouteProps['/']) {
   return (
     <div className="min-h-screen bg-[#3f0e40] flex items-center justify-center">
       <div className="bg-white rounded-lg shadow-xl p-10 max-w-md w-full text-center">
-        <h1 className="text-3xl font-bold mb-2">Welcome to Eggplant</h1>
+        <h1 className="text-3xl font-bold mb-2">Welcome to Watermelon</h1>
         <p className="text-gray-500 mb-8">A real-time workspace for your team.</p>
 
         <a

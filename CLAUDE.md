@@ -1,4 +1,4 @@
-# Eggplant
+# Watermelon
 
 A web framework where a single declarative file defines routes and data views (datalog-style queries) — the framework automatically nests flat relational rows into hierarchical JSON via auto-shape, then renders them as streaming SSR React pages with automatic live updates.
 
@@ -16,7 +16,7 @@ See [README.md](./README.md) for the full project overview, architecture, and fe
 - **Isomorphic mutations with optimistic updates.** Mutations declared in page files work server-side (direct Prisma + pg_notify) and client-side (optimistic local update + POST to auto-registered endpoint). The framework derives optimistic rows from the mutation descriptor automatically.
 - **Client-side TupleStore.** The client holds rawRows + nesting tree metadata, runs autoShape locally. This enables optimistic updates (immediate UI feedback) and efficient live updates (SSE invalidation triggers refetch, client re-shapes).
 - **Automatic live updates.** Mutations trigger pg_notify → PgListener → SSE invalidation → client refetch → TupleStore reconciles optimistic ops → autoShape → re-render.
-- **Vite plugin architecture.** The framework is a Vite plugin. The dev server, SSR, client hydration, and codegen are all handled by the plugin. User code just imports from `eggplant` and `eggplant/react`.
+- **Vite plugin architecture.** The framework is a Vite plugin. The dev server, SSR, client hydration, and codegen are all handled by the plugin. User code just imports from `watermelon` and `watermelon/react`.
 
 ## Datalog View Syntax
 
@@ -38,8 +38,8 @@ Only `?variable` bindings shared across clauses create joins. Bare columns never
 
 ```bash
 npm install --ignore-scripts   # Node 23 needs --ignore-scripts for Prisma 7
-npm run dev                    # starts Vite dev server with eggplant plugin
-npm run generate               # regenerate eggplant.types.ts from routes + schema
+npm run dev                    # starts Vite dev server with watermelon plugin
+npm run generate               # regenerate watermelon.types.ts from routes + schema
 npm test                       # runs end-to-end test with mock Prisma client
 ```
 
@@ -56,7 +56,7 @@ npm run dev
 
 - TypeScript (strict mode, JSX)
 - Prisma 7 (schema format + client with `@prisma/adapter-pg`)
-- Vite (dev server + client bundle) with eggplant plugin
+- Vite (dev server + client bundle) with watermelon plugin
 - Hono (HTTP server, used as Vite middleware)
 - React 19 (`renderToPipeableStream` for streaming SSR, `use()` for Suspense)
 - pg (raw Pool for pg_notify, Client for LISTEN)

@@ -5,7 +5,7 @@ import type { ClientNestingTree, ClauseMeta } from '../autoShape'
 
 declare global {
   interface Window {
-    __EGGPLANT__: {
+    __WATERMELON__: {
       pattern: string
       params: Record<string, string>
       data: any
@@ -13,10 +13,10 @@ declare global {
       nestingTree: ClientNestingTree
       clauseMeta: ClauseMeta[]
     }
-    __EGGPLANT_ROUTES__: Array<{ pattern: string; belongsInFrame?: string | string[] }>
+    __WATERMELON_ROUTES__: Array<{ pattern: string; belongsInFrame?: string | string[] }>
     // Map of route pattern → async page module loader.
     // Set by the app's client entry (not by the framework).
-    __EGGPLANT_PAGES__: Record<string, () => Promise<any>>
+    __WATERMELON_PAGES__: Record<string, () => Promise<any>>
   }
 }
 
@@ -26,7 +26,7 @@ export async function loadPageModule(pattern: string): Promise<any> {
   const cached = pageModuleCache.get(pattern)
   if (cached) return cached
 
-  const pages = window.__EGGPLANT_PAGES__
+  const pages = window.__WATERMELON_PAGES__
   if (!pages || !pages[pattern]) return null
 
   const mod = await pages[pattern]()

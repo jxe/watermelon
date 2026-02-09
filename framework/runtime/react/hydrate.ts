@@ -44,11 +44,11 @@ function App() {
 }
 
 async function hydrate() {
-  const vp = window.__EGGPLANT__
+  const vp = window.__WATERMELON__
   if (!vp) return
 
   const { pattern, params, rawRows, nestingTree, clauseMeta } = vp
-  const routes = window.__EGGPLANT_ROUTES__ ?? []
+  const routes = window.__WATERMELON_ROUTES__ ?? []
 
   const pageModule = await loadPageModule(pattern)
   if (!pageModule) {

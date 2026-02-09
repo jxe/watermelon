@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { navigate } from 'eggplant/react'
-import { mutate, type RouteProps } from '../generated/eggplant.types'
+import { navigate } from 'watermelon/react'
+import { mutate, type RouteProps } from '../generated/watermelon.types'
 
 export const mutations = {
   createChannel: mutate('channel', 'create',

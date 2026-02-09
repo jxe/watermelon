@@ -15,8 +15,8 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "paths": {
-      "eggplant": ["./framework/runtime/index.ts"],
-      "eggplant/*": ["./framework/runtime/*"]
+      "watermelon": ["./framework/runtime/index.ts"],
+      "watermelon/*": ["./framework/runtime/*"]
     }
   },
   "include": ["framework/**/*", "routes/**/*", "generated/**/*", "*.ts"]
